@@ -86,7 +86,7 @@ private struct AboutView: View {
             Text(L10n.tr("app.tagline"))
                 .font(.callout)
                 .foregroundColor(.secondary)
-            Text("Version 1.0.0 — Universal (Apple Silicon & Intel) • macOS 12+")
+            Text("Version 1.0.1 — Universal (Apple Silicon & Intel) • macOS 12+")
                 .font(.caption)
                 .foregroundColor(.secondary)
             Divider().padding(.horizontal, 32)

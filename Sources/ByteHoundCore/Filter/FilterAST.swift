@@ -70,8 +70,9 @@ public struct SizeCondition: Equatable, Sendable {
     public let bytes: UInt64
     public let isNegated: Bool
 
-    public func matches(node: FileNode) -> Bool {
-        let val = dimension == .diskSize ? node.diskSize : node.logicalSize
+    @inline(__always)
+    public func matches(record: NodeRecord) -> Bool {
+        let val = dimension == .diskSize ? record.diskSize : record.logicalSize
         let result = op.evaluate(Double(val), Double(bytes))
         return isNegated ? !result : result
     }
@@ -83,15 +84,16 @@ public struct AgeCondition: Equatable, Sendable {
     public let seconds: TimeInterval
     public let isNegated: Bool
 
-    public func matches(node: FileNode, now: TimeInterval) -> Bool {
-        let ts: TimeInterval
+    @inline(__always)
+    public func matches(record: NodeRecord, now: TimeInterval) -> Bool {
+        let rawTs: UInt32
         switch dimension {
-        case .created: ts = node.createdAt
-        case .modified: ts = node.modifiedAt
-        case .accessed: ts = node.accessedAt
+        case .created: rawTs = record.createdAt
+        case .modified: rawTs = record.modifiedAt
+        case .accessed: rawTs = record.accessedAt
         }
-        guard ts > 0 else { return isNegated }
-        let age = max(0, now - ts)
+        guard rawTs > 0 else { return isNegated }
+        let age = max(0, now - TimeInterval(rawTs))
         let result = op.evaluate(age, seconds)
         return isNegated ? !result : result
     }
@@ -99,31 +101,73 @@ public struct AgeCondition: Equatable, Sendable {
 
 public struct WildcardMask: Equatable, Sendable {
     public let pattern: String // lowercase
+    public let patternUTF8: [UInt8]
     public let isNegated: Bool
 
     public init(pattern: String, isNegated: Bool) {
-        self.pattern = pattern.lowercased()
+        let lower = pattern.lowercased()
+        self.pattern = lower
+        self.patternUTF8 = Array(lower.utf8)
         self.isNegated = isNegated
     }
 
     /// Fast zero-regex glob matcher supporting `*` and `?` on already-lowercased strings.
     public func matchesLowercase(_ text: String) -> Bool {
-        Self.globMatch(pattern: pattern, text: text)
+        text.utf8.withContiguousStorageIfAvailable { buf in
+            Self.globMatchBytes(pattern: patternUTF8, text: buf, asciiLowercase: false)
+        } ?? Self.globMatch(pattern: pattern, text: text)
+    }
+
+    /// Zero-allocation case-insensitive glob match directly over UTF-8 bytes in `DiskTree.namePool`.
+    /// Uses fast ASCII lowercasing in-place and falls back to Unicode `lowercased()` only when
+    /// a non-ASCII byte (`>= 0x80`) is present.
+    @inline(__always)
+    public func matchesUTF8CaseInsensitive(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
+        // Fast check for non-ASCII
+        var hasNonASCII = false
+        for i in 0..<bytes.count {
+            if bytes[i] >= 0x80 {
+                hasNonASCII = true
+                break
+            }
+        }
+        if !hasNonASCII {
+            return Self.globMatchBytes(pattern: patternUTF8, text: bytes, asciiLowercase: true)
+        }
+        let lower = String(decoding: bytes, as: UTF8.self).lowercased()
+        return matchesLowercase(lower)
     }
 
     public static func globMatch(pattern: String, text: String) -> Bool {
         let p = Array(pattern.utf8)
         let t = Array(text.utf8)
+        return t.withUnsafeBufferPointer { buf in
+            globMatchBytes(pattern: p, text: buf, asciiLowercase: false)
+        }
+    }
+
+    @inline(__always)
+    private static func globMatchBytes(
+        pattern p: [UInt8],
+        text t: UnsafeBufferPointer<UInt8>,
+        asciiLowercase: Bool
+    ) -> Bool {
+        let pCount = p.count
+        let tCount = t.count
         var pi = 0
         var ti = 0
         var starIdx = -1
         var matchIdx = 0
 
-        while ti < t.count {
-            if pi < p.count && (p[pi] == 63 /* '?' */ || p[pi] == t[ti]) {
+        while ti < tCount {
+            var ch = t[ti]
+            if asciiLowercase && ch >= 65 && ch <= 90 {
+                ch &+= 32
+            }
+            if pi < pCount && (p[pi] == 63 /* '?' */ || p[pi] == ch) {
                 pi += 1
                 ti += 1
-            } else if pi < p.count && p[pi] == 42 /* '*' */ {
+            } else if pi < pCount && p[pi] == 42 /* '*' */ {
                 starIdx = pi
                 matchIdx = ti
                 pi += 1
@@ -135,10 +179,10 @@ public struct WildcardMask: Equatable, Sendable {
                 return false
             }
         }
-        while pi < p.count && p[pi] == 42 /* '*' */ {
+        while pi < pCount && p[pi] == 42 /* '*' */ {
             pi += 1
         }
-        return pi == p.count
+        return pi == pCount
     }
 }
 
@@ -147,8 +191,8 @@ public struct FileClassCondition: Equatable, Sendable {
     public let extensions: Set<String>
     public let isNegated: Bool
 
-    public func matches(node: FileNode) -> Bool {
-        let hasExt = !node.lowercaseExtension.isEmpty && extensions.contains(node.lowercaseExtension)
+    public func matches(lowercaseExtension ext: String) -> Bool {
+        let hasExt = !ext.isEmpty && extensions.contains(ext)
         return isNegated ? !hasExt : hasExt
     }
 }

@@ -1,17 +1,17 @@
 import Foundation
 
 /// Evaluation result of a `CompiledFilter` over a subtree.
-/// Stores filtered size per node ID and tracks folders that directly matched a folder mask
+/// Stores filtered size per `NodeID` and tracks folders that directly matched a folder mask
 /// (so they render with **BOLD** headers, per SpaceSniffer Manual §6.2).
 public struct FilterEvaluation: Sendable {
     public let filter: CompiledFilter
     public let useDiskSize: Bool
     /// Filtered byte size for each visible node ID (only populated when `!filter.isEmpty`).
-    public let filteredSizes: [UInt64: UInt64]
+    public let filteredSizes: [NodeID: UInt64]
     /// Folder IDs whose names matched a positive folder mask (rendered bold).
-    public let boldFolderIds: Set<UInt64>
-    /// Leaf file IDs that matched the filter (used in Gray-Out mode).
-    public let matchedNodeIds: Set<UInt64>
+    public let boldFolderIds: Set<NodeID>
+    /// Matched node IDs (used in Gray-Out mode).
+    public let matchedNodeIds: Set<NodeID>
     public let totalVisibleBytes: UInt64
     public let totalUnfilteredBytes: UInt64
 
@@ -25,28 +25,43 @@ public struct FilterEvaluation: Sendable {
         totalUnfilteredBytes: 0
     )
 
-    public func effectiveSize(for node: FileNode) -> UInt64 {
+    @inline(__always)
+    public func effectiveSize(for nodeId: NodeID, in tree: DiskTree) -> UInt64 {
         if filter.isEmpty {
-            return node.size(useDiskSize: useDiskSize)
+            return tree.sizeUnlocked(of: nodeId, useDiskSize: useDiskSize)
         }
-        return filteredSizes[node.id] ?? 0
+        return filteredSizes[nodeId] ?? 0
     }
 
-    public func isMatched(_ node: FileNode) -> Bool {
+    @inline(__always)
+    public func isMatched(_ nodeId: NodeID) -> Bool {
         if filter.isEmpty { return true }
-        return matchedNodeIds.contains(node.id)
+        return matchedNodeIds.contains(nodeId)
     }
 }
 
 public enum FilterEngine {
-    /// Evaluates `filter` starting from `focusNode`. Caller should hold `tree.withReadLock`.
+    /// Pre-resolved extension IDs for a `FileClassCondition` to allow O(1) integer checks per file.
+    private struct ResolvedClassCondition {
+        let matchingExtIds: Set<UInt16>
+        let isNegated: Bool
+
+        @inline(__always)
+        func matches(extId: UInt16) -> Bool {
+            let hasExt = extId != 0 && matchingExtIds.contains(extId)
+            return isNegated ? !hasExt : hasExt
+        }
+    }
+
+    /// Evaluates `filter` starting from `focusNodeId`. Caller must hold `tree.withReadLock`.
     public static func evaluate(
         filter: CompiledFilter,
-        root focusNode: FileNode,
+        tree: DiskTree,
+        root focusNodeId: NodeID,
         useDiskSize: Bool,
         now: TimeInterval = Date().timeIntervalSince1970
     ) -> FilterEvaluation {
-        let unfilteredTotal = focusNode.size(useDiskSize: useDiskSize)
+        let unfilteredTotal = tree.sizeUnlocked(of: focusNodeId, useDiskSize: useDiskSize)
         if filter.isEmpty {
             return FilterEvaluation(
                 filter: filter,
@@ -59,71 +74,79 @@ public enum FilterEngine {
             )
         }
 
-        var sizes: [UInt64: UInt64] = [:]
-        var boldFolders: Set<UInt64> = []
-        var matchedIds: Set<UInt64> = []
+        // Resolve extension sets to compact UInt16 IDs once
+        let resolvedPosClasses = resolveClasses(filter.positiveClasses, extensionTable: tree.extensionTable)
+        let resolvedNegClasses = resolveClasses(filter.negativeClasses, extensionTable: tree.extensionTable)
 
-        // Precompute ancestor folder match state above focusNode
+        var sizes: [NodeID: UInt64] = [:]
+        var boldFolders: Set<NodeID> = []
+        var matchedIds: Set<NodeID> = []
+
+        // Precompute ancestor folder match state above focusNodeId
         var ancestorPosFolderMatched = false
         var ancestorNegFolderMatched = false
         var ancestorTag: TagColor = .none
 
-        let ancestors = focusNode.pathNodes()
-        for anc in ancestors.dropLast() {
-            if anc.tag != .none { ancestorTag = anc.tag }
-            if !anc.isRoot {
-                if !ancestorPosFolderMatched && matchesAny(filter.positiveFolderMasks, name: anc.lowercaseName) {
+        let ancestors = tree.pathNodeIdsUnlocked(of: focusNodeId)
+        for ancId in ancestors.dropLast() {
+            let rec = tree.nodes[Int(ancId)]
+            if rec.tag != .none { ancestorTag = rec.tag }
+            if !rec.isRoot {
+                if !ancestorPosFolderMatched && matchesAny(filter.positiveFolderMasks, nodeId: ancId, tree: tree) {
                     ancestorPosFolderMatched = true
                 }
-                if !ancestorNegFolderMatched && matchesAny(filter.negativeFolderMasks, name: anc.lowercaseName) {
+                if !ancestorNegFolderMatched && matchesAny(filter.negativeFolderMasks, nodeId: ancId, tree: tree) {
                     ancestorNegFolderMatched = true
                 }
             }
         }
 
         let hasPosFolderMasks = !filter.positiveFolderMasks.isEmpty
+        let hasPosGroup = !filter.positiveFileMasks.isEmpty
+            || !filter.positiveTags.isEmpty
+            || !resolvedPosClasses.isEmpty
 
         @discardableResult
         func walk(
-            _ node: FileNode,
+            _ nodeId: NodeID,
             inheritedTag: TagColor,
             posFolderHit: Bool,
             negFolderHit: Bool
         ) -> UInt64 {
-            let effTag = node.tag != .none ? node.tag : inheritedTag
+            let rec = tree.nodes[Int(nodeId)]
+            let effTag = rec.tag != .none ? rec.tag : inheritedTag
 
-            if node.isDirectory {
+            if rec.isDirectory {
                 var nextPosHit = posFolderHit
                 var nextNegHit = negFolderHit
 
-                if !node.isRoot {
-                    if !nextNegHit && matchesAny(filter.negativeFolderMasks, name: node.lowercaseName) {
+                if !rec.isRoot {
+                    if !nextNegHit && matchesAny(filter.negativeFolderMasks, nodeId: nodeId, tree: tree) {
                         nextNegHit = true
                     }
                     if nextNegHit {
                         return 0
                     }
-                    if matchesAny(filter.positiveFolderMasks, name: node.lowercaseName) {
+                    if matchesAny(filter.positiveFolderMasks, nodeId: nodeId, tree: tree) {
                         nextPosHit = true
-                        boldFolders.insert(node.id)
+                        boldFolders.insert(nodeId)
                     }
                 }
 
-                // Short-circuit if folder itself is excluded by a negative tag filter (e.g. `|:red`)
-                // and none of its children can override an inherited tag? Wait: children CAN override
-                // with another own tag, so we still check children unless no children exist.
                 var sum: UInt64 = 0
-                for child in node.children {
+                var child = rec.firstChild
+                while child != .invalid {
                     sum &+= walk(
                         child,
                         inheritedTag: effTag,
                         posFolderHit: nextPosHit,
                         negFolderHit: nextNegHit
                     )
+                    child = tree.nodes[Int(child)].nextSibling
                 }
                 if sum > 0 {
-                    sizes[node.id] = sum
-                    matchedIds.insert(node.id)
+                    sizes[nodeId] = sum
+                    matchedIds.insert(nodeId)
                 }
                 return sum
             } else {
@@ -131,10 +154,20 @@ public enum FilterEngine {
                 if negFolderHit { return 0 }
                 if hasPosFolderMasks && !posFolderHit { return 0 }
 
-                if matchesFile(node: node, effectiveTag: effTag, filter: filter, now: now) {
-                    let sz = node.size(useDiskSize: useDiskSize)
-                    sizes[node.id] = sz
-                    matchedIds.insert(node.id)
+                if matchesFile(
+                    nodeId: nodeId,
+                    rec: rec,
+                    effectiveTag: effTag,
+                    filter: filter,
+                    hasPositiveGroup: hasPosGroup,
+                    posClasses: resolvedPosClasses,
+                    negClasses: resolvedNegClasses,
+                    tree: tree,
+                    now: now
+                ) {
+                    let sz = rec.size(useDiskSize: useDiskSize)
+                    sizes[nodeId] = sz
+                    matchedIds.insert(nodeId)
                     return sz
                 }
                 return 0
@@ -142,7 +175,7 @@ public enum FilterEngine {
         }
 
         let totalVisible = walk(
-            focusNode,
+            focusNodeId,
             inheritedTag: ancestorTag,
             posFolderHit: ancestorPosFolderMatched,
             negFolderHit: ancestorNegFolderMatched
@@ -159,40 +192,71 @@ public enum FilterEngine {
         )
     }
 
-    private static func matchesAny(_ masks: [WildcardMask], name: String) -> Bool {
-        for m in masks {
-            if m.matchesLowercase(name) { return true }
+    private static func resolveClasses(
+        _ classes: [FileClassCondition],
+        extensionTable: [String]
+    ) -> [ResolvedClassCondition] {
+        guard !classes.isEmpty else { return [] }
+        return classes.map { cond in
+            var ids: Set<UInt16> = []
+            for (idx, ext) in extensionTable.enumerated() where idx > 0 {
+                if cond.extensions.contains(ext) {
+                    ids.insert(UInt16(idx))
+                }
+            }
+            return ResolvedClassCondition(matchingExtIds: ids, isNegated: cond.isNegated)
         }
-        return false
     }
 
+    @inline(__always)
+    private static func matchesAny(_ masks: [WildcardMask], nodeId: NodeID, tree: DiskTree) -> Bool {
+        guard !masks.isEmpty else { return false }
+        return tree.withNameUTF8Unlocked(of: nodeId) { bytes in
+            for m in masks {
+                if m.matchesUTF8CaseInsensitive(bytes) { return true }
+            }
+            return false
+        }
+    }
+
+    @inline(__always)
     private static func matchesFile(
-        node: FileNode,
+        nodeId: NodeID,
+        rec: NodeRecord,
         effectiveTag: TagColor,
         filter: CompiledFilter,
+        hasPositiveGroup: Bool,
+        posClasses: [ResolvedClassCondition],
+        negClasses: [ResolvedClassCondition],
+        tree: DiskTree,
         now: TimeInterval
     ) -> Bool {
         // 1. Negative file masks, tags, classes are AND-ed (any hit rejects the file)
-        for nm in filter.negativeFileMasks {
-            if nm.matchesLowercase(node.lowercaseName) { return false }
+        if !filter.negativeFileMasks.isEmpty {
+            let rejected = tree.withNameUTF8Unlocked(of: nodeId) { bytes -> Bool in
+                for nm in filter.negativeFileMasks {
+                    if nm.matchesUTF8CaseInsensitive(bytes) { return true }
+                }
+                return false
+            }
+            if rejected { return false }
         }
         for nt in filter.negativeTags {
             if !nt.matches(effectiveTag) { return false }
         }
-        for nc in filter.negativeClasses {
-            if !nc.matches(node: node) { return false }
+        for nc in negClasses {
+            if !nc.matches(extId: rec.extId) { return false }
         }
 
         // 2. Positive file masks, positive tags, positive classes are OR-ed together (SpaceSniffer Manual §6.8)
-        let hasPositiveGroup = !filter.positiveFileMasks.isEmpty
-            || !filter.positiveTags.isEmpty
-            || !filter.positiveClasses.isEmpty
         if hasPositiveGroup {
             var anyPositiveMatched = false
-            for pm in filter.positiveFileMasks {
-                if pm.matchesLowercase(node.lowercaseName) {
-                    anyPositiveMatched = true
-                    break
+            if !filter.positiveFileMasks.isEmpty {
+                anyPositiveMatched = tree.withNameUTF8Unlocked(of: nodeId) { bytes -> Bool in
+                    for pm in filter.positiveFileMasks {
+                        if pm.matchesUTF8CaseInsensitive(bytes) { return true }
+                    }
+                    return false
                 }
             }
             if !anyPositiveMatched {
@@ -204,8 +268,8 @@ public enum FilterEngine {
                 }
             }
             if !anyPositiveMatched {
-                for pc in filter.positiveClasses {
-                    if pc.matches(node: node) {
+                for pc in posClasses {
+                    if pc.matches(extId: rec.extId) {
                         anyPositiveMatched = true
                         break
                     }
@@ -216,13 +280,13 @@ public enum FilterEngine {
 
         // 3. Size, Age, and Attribute conditions are AND-ed
         for sc in filter.sizeConditions {
-            if !sc.matches(node: node) { return false }
+            if !sc.matches(record: rec) { return false }
         }
         for ac in filter.ageConditions {
-            if !ac.matches(node: node, now: now) { return false }
+            if !ac.matches(record: rec, now: now) { return false }
         }
         for at in filter.attributeConditions {
-            if !at.matches(node.attributes) { return false }
+            if !at.matches(rec.attributes) { return false }
         }
 
         return true

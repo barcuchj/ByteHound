@@ -12,7 +12,7 @@ public enum TreemapItemKind: Equatable, Sendable {
 
 /// A single rendered rectangle produced by `SquarifiedLayout`.
 public struct TreemapRect: Sendable {
-    public let nodeId: UInt64? // nil for synthetic Free/Unknown/SnapshotFrame
+    public let nodeId: NodeID? // nil for synthetic Free/Unknown/SnapshotFrame
     public let name: String
     public let lowercaseExtension: String
     public let sizeBytes: UInt64
@@ -26,7 +26,7 @@ public struct TreemapRect: Sendable {
     public let isOfflineCloud: Bool
     public let tag: TagColor
     public let blinkUntil: TimeInterval
-    public let parentIds: [UInt64] // ancestor IDs for Hover Halo
+    public let parentIds: [NodeID] // ancestor IDs for Hover Halo
 }
 
 /// Nested Squarified Treemap layout engine faithful to SpaceSniffer's geometry,
@@ -42,7 +42,7 @@ public enum SquarifiedLayout {
         public var filterGrayOut: Bool
         public var headerHeight: CGFloat
         public var padding: CGFloat
-        public var selectedAncestorIds: Set<UInt64>
+        public var selectedAncestorIds: Set<NodeID>
 
         public init(
             maxDetailDepth: Int = 2,
@@ -54,7 +54,7 @@ public enum SquarifiedLayout {
             filterGrayOut: Bool = false,
             headerHeight: CGFloat = 17,
             padding: CGFloat = 3,
-            selectedAncestorIds: Set<UInt64> = []
+            selectedAncestorIds: Set<NodeID> = []
         ) {
             self.maxDetailDepth = max(0, maxDetailDepth)
             self.minElementSizePx = max(4, minElementSizePx)
@@ -70,7 +70,7 @@ public enum SquarifiedLayout {
     }
 
     private struct WeightedItem {
-        let node: FileNode?
+        let nodeId: NodeID // `.invalid` for synthetic items
         let syntheticKind: TreemapItemKind?
         let syntheticName: String?
         let weight: Double
@@ -82,12 +82,12 @@ public enum SquarifiedLayout {
     /// Caller must hold `tree.withReadLock`.
     public static func compute(
         tree: DiskTree,
-        focusNode: FileNode,
+        focusNodeId: NodeID,
         bounds: CGRect,
         evaluation: FilterEvaluation,
         options: Options
     ) -> [TreemapRect] {
-        guard bounds.width > 4, bounds.height > 4 else { return [] }
+        guard bounds.width > 4, bounds.height > 4, tree.isValidUnlocked(focusNodeId) else { return [] }
 
         var output: [TreemapRect] = []
         output.reserveCapacity(512)
@@ -125,16 +125,17 @@ public enum SquarifiedLayout {
         }
 
         // Root / Focus header box
-        let isRootFocus = (focusNode.id == tree.root.id)
+        let isRootFocus = (focusNodeId == DiskTree.rootId)
+        let focusRec = tree.nodes[Int(focusNodeId)]
         let focusSize = options.filterGrayOut && !evaluation.filter.isEmpty
-            ? focusNode.size(useDiskSize: evaluation.useDiskSize)
-            : evaluation.effectiveSize(for: focusNode)
+            ? focusRec.size(useDiskSize: evaluation.useDiskSize)
+            : evaluation.effectiveSize(for: focusNodeId, in: tree)
 
         let rootHeader = options.headerHeight + 2
         let rootKind: TreemapItemKind = (isRootFocus && tree.isVolumeRoot) ? .drive : .folder
         output.append(TreemapRect(
-            nodeId: focusNode.id,
-            name: focusNode.name,
+            nodeId: focusNodeId,
+            name: tree.nameUnlocked(of: focusNodeId),
             lowercaseExtension: "",
             sizeBytes: focusSize,
             kind: rootKind,
@@ -142,11 +143,11 @@ public enum SquarifiedLayout {
             headerHeight: rootHeader,
             depth: startDepth,
             isExpanded: true,
-            isBoldTitle: evaluation.boldFolderIds.contains(focusNode.id),
+            isBoldTitle: evaluation.boldFolderIds.contains(focusNodeId),
             isGrayedOut: false,
             isOfflineCloud: false,
-            tag: focusNode.tag,
-            blinkUntil: focusNode.blinkUntil,
+            tag: focusRec.tag,
+            blinkUntil: tree.blinkUntilUnlocked(of: focusNodeId),
             parentIds: []
         ))
 
@@ -159,10 +160,10 @@ public enum SquarifiedLayout {
         guard innerRect.width > 4, innerRect.height > 4 else { return output }
 
         layoutChildren(
-            of: focusNode,
+            of: focusNodeId,
             in: innerRect,
             depth: startDepth + 1,
-            parentIds: [focusNode.id],
+            parentIds: [focusNodeId],
             tree: tree,
             isRootFocus: isRootFocus,
             evaluation: evaluation,
@@ -174,10 +175,10 @@ public enum SquarifiedLayout {
     }
 
     private static func layoutChildren(
-        of parent: FileNode,
+        of parentId: NodeID,
         in rect: CGRect,
         depth: Int,
-        parentIds: [UInt64],
+        parentIds: [NodeID],
         tree: DiskTree,
         isRootFocus: Bool,
         evaluation: FilterEvaluation,
@@ -186,35 +187,39 @@ public enum SquarifiedLayout {
     ) {
         let grayOutMode = options.filterGrayOut && !evaluation.filter.isEmpty
         var items: [WeightedItem] = []
-        items.reserveCapacity(parent.children.count + 2)
+        let expectedCount = tree.directFileCountUnlocked(of: parentId) + tree.directFolderCountUnlocked(of: parentId)
+        items.reserveCapacity(expectedCount + 2)
 
-        for child in parent.children {
+        var child = tree.nodes[Int(parentId)].firstChild
+        while child != .invalid {
+            let rec = tree.nodes[Int(child)]
             let sz: UInt64
             let grayed: Bool
             if grayOutMode {
-                sz = child.size(useDiskSize: evaluation.useDiskSize)
+                sz = rec.size(useDiskSize: evaluation.useDiskSize)
                 grayed = !evaluation.isMatched(child)
             } else {
-                sz = evaluation.effectiveSize(for: child)
+                sz = evaluation.effectiveSize(for: child, in: tree)
                 grayed = false
             }
-            // SpaceSniffer hides 0-byte items except optionally when directly zoomed into a folder containing only empty items
-            if sz == 0 { continue }
-            items.append(WeightedItem(
-                node: child,
-                syntheticKind: nil,
-                syntheticName: nil,
-                weight: Double(sz),
-                displaySize: sz,
-                isGrayedOut: grayed
-            ))
+            if sz > 0 {
+                items.append(WeightedItem(
+                    nodeId: child,
+                    syntheticKind: nil,
+                    syntheticName: nil,
+                    weight: Double(sz),
+                    displaySize: sz,
+                    isGrayedOut: grayed
+                ))
+            }
+            child = rec.nextSibling
         }
 
         // Synthetic Free Space & Unknown Space (only at root of a volume, per SpaceSniffer Manual §5.9-5.10)
         if isRootFocus && tree.isVolumeRoot {
             if options.showFreeSpace && tree.volumeAvailableBytes > 0 {
                 items.append(WeightedItem(
-                    node: nil,
+                    nodeId: .invalid,
                     syntheticKind: .freeSpace,
                     syntheticName: L10n.tr("status.free_space"),
                     weight: Double(tree.volumeAvailableBytes),
@@ -223,10 +228,11 @@ public enum SquarifiedLayout {
                 ))
             }
             if options.showUnknownSpace {
-                let unknown = tree.volumeUsedBytes > tree.root.diskSize ? (tree.volumeUsedBytes - tree.root.diskSize) : 0
+                let rootDisk = tree.nodes[Int(DiskTree.rootId)].diskSize
+                let unknown = tree.volumeUsedBytes > rootDisk ? (tree.volumeUsedBytes - rootDisk) : 0
                 if unknown > 0 {
                     items.append(WeightedItem(
-                        node: nil,
+                        nodeId: .invalid,
                         syntheticKind: .unknownSpace,
                         syntheticName: L10n.tr("status.unknown_space"),
                         weight: Double(unknown),
@@ -254,8 +260,7 @@ public enum SquarifiedLayout {
         let pad = options.padding
 
         for (item, itemRect) in rects {
-            // Skip sub-pixel clutter below minimum configured size (unless it is the selected ancestor path)
-            let isSelectedPath = item.node.map { options.selectedAncestorIds.contains($0.id) } ?? false
+            let isSelectedPath = (item.nodeId != .invalid) && options.selectedAncestorIds.contains(item.nodeId)
             if !isSelectedPath && (itemRect.width < minPx || itemRect.height < minPx) {
                 continue
             }
@@ -281,32 +286,34 @@ public enum SquarifiedLayout {
                 continue
             }
 
-            guard let node = item.node else { continue }
+            let nodeId = item.nodeId
+            guard nodeId != .invalid else { continue }
+            let rec = tree.nodes[Int(nodeId)]
 
             // Decide if this folder should be expanded (drilled) to show its children
             let canExpandDepth = (depth <= options.maxDetailDepth) || isSelectedPath
             let hasRoomToExpand = itemRect.width >= max(36, minPx * 2.5)
                 && itemRect.height >= (expandHeader + pad * 2 + minPx)
-            let shouldExpand = node.isDirectory
-                && !node.children.isEmpty
+            let shouldExpand = rec.isDirectory
+                && rec.firstChild != .invalid
                 && canExpandDepth
                 && hasRoomToExpand
 
             output.append(TreemapRect(
-                nodeId: node.id,
-                name: node.name,
-                lowercaseExtension: node.lowercaseExtension,
+                nodeId: nodeId,
+                name: tree.nameUnlocked(of: nodeId),
+                lowercaseExtension: tree.lowercaseExtensionUnlocked(of: nodeId),
                 sizeBytes: item.displaySize,
-                kind: node.isDirectory ? .folder : .file,
+                kind: rec.isDirectory ? .folder : .file,
                 frame: itemRect,
                 headerHeight: shouldExpand ? expandHeader : 0,
                 depth: depth,
                 isExpanded: shouldExpand,
-                isBoldTitle: evaluation.boldFolderIds.contains(node.id),
+                isBoldTitle: evaluation.boldFolderIds.contains(nodeId),
                 isGrayedOut: item.isGrayedOut,
-                isOfflineCloud: node.attributes.contains(.offline),
-                tag: node.tag,
-                blinkUntil: node.blinkUntil,
+                isOfflineCloud: rec.attributes.contains(.offline),
+                tag: rec.tag,
+                blinkUntil: tree.blinkUntilUnlocked(of: nodeId),
                 parentIds: parentIds
             ))
 
@@ -319,9 +326,9 @@ public enum SquarifiedLayout {
                 )
                 if childBounds.width >= minPx && childBounds.height >= minPx {
                     var nextParents = parentIds
-                    nextParents.append(node.id)
+                    nextParents.append(nodeId)
                     layoutChildren(
-                        of: node,
+                        of: nodeId,
                         in: childBounds,
                         depth: depth + 1,
                         parentIds: nextParents,

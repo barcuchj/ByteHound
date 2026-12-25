@@ -46,22 +46,22 @@ public enum SnapshotCodec {
         let c: [SerializedNode]? // children
     }
 
-    /// Saves the tree (starting from `focusNode`, optionally restricted by `evaluation`) to `url`.
+    /// Saves the tree (starting from `focusNodeId`, optionally restricted by `evaluation`) to `url`.
     public static func save(
         tree: DiskTree,
-        focusNode: FileNode? = nil,
+        focusNodeId: NodeID? = nil,
         evaluation: FilterEvaluation? = nil,
         to url: URL
     ) throws {
         let payload: SnapshotPayload = tree.withReadLock {
-            let rootTarget = focusNode ?? tree.root
+            let targetId = focusNodeId.flatMap { tree.isValidUnlocked($0) ? $0 : nil } ?? DiskTree.rootId
             let isFiltered = evaluation.map { !$0.filter.isEmpty } ?? false
-            let serialized = serializeNode(rootTarget, evaluation: isFiltered ? evaluation : nil)
+            let serialized = serializeNode(targetId, in: tree, evaluation: isFiltered ? evaluation : nil)
             return SnapshotPayload(
                 formatVersion: 1,
                 createdAt: Date().timeIntervalSince1970,
-                rootPath: rootTarget.fullPath,
-                isVolumeRoot: (rootTarget.id == tree.root.id) && tree.isVolumeRoot,
+                rootPath: tree.fullPathUnlocked(of: targetId),
+                isVolumeRoot: (targetId == DiskTree.rootId) && tree.isVolumeRoot,
                 volumeTotalBytes: tree.volumeTotalBytes,
                 volumeAvailableBytes: tree.volumeAvailableBytes,
                 root: serialized
@@ -110,29 +110,37 @@ public enum SnapshotCodec {
         tree.updateVolumeMetrics(total: payload.volumeTotalBytes, available: payload.volumeAvailableBytes)
 
         tree.withWriteLock {
-            populateNode(tree.root, from: payload.root, in: tree)
+            populateNode(DiskTree.rootId, from: payload.root, in: tree)
         }
         return tree
     }
 
-    private static func serializeNode(_ node: FileNode, evaluation: FilterEvaluation?) -> SerializedNode {
+    private static func serializeNode(
+        _ nodeId: NodeID,
+        in tree: DiskTree,
+        evaluation: FilterEvaluation?
+    ) -> SerializedNode {
+        let rec = tree.nodes[Int(nodeId)]
         var childList: [SerializedNode]? = nil
-        var diskSz = node.diskSize
-        var logicalSz = node.logicalSize
+        var diskSz = rec.diskSize
+        var logicalSz = rec.logicalSize
 
-        if node.isDirectory {
+        if rec.isDirectory {
             var kids: [SerializedNode] = []
-            kids.reserveCapacity(node.children.count)
             var sumDisk: UInt64 = 0
             var sumLogical: UInt64 = 0
-            for ch in node.children {
-                if let eval = evaluation, eval.effectiveSize(for: ch) == 0 {
+            var ch = rec.firstChild
+            while ch != .invalid {
+                let next = tree.nodes[Int(ch)].nextSibling
+                if let eval = evaluation, eval.effectiveSize(for: ch, in: tree) == 0 {
+                    ch = next
                     continue
                 }
-                let s = serializeNode(ch, evaluation: evaluation)
+                let s = serializeNode(ch, in: tree, evaluation: evaluation)
                 kids.append(s)
                 sumDisk &+= s.ds
                 sumLogical &+= s.ls
+                ch = next
             }
             if evaluation != nil {
                 diskSz = sumDisk
@@ -142,33 +150,35 @@ public enum SnapshotCodec {
         }
 
         return SerializedNode(
-            n: node.name,
-            d: node.isDirectory,
+            n: tree.nameUnlocked(of: nodeId),
+            d: rec.isDirectory,
             ds: diskSz,
             ls: logicalSz,
-            xs: node.xattrSize,
-            ct: node.createdAt,
-            mt: node.modifiedAt,
-            at: node.accessedAt,
-            a: node.attributes.rawValue,
-            t: node.tag.rawValue,
+            xs: tree.xattrSizeUnlocked(of: nodeId),
+            ct: TimeInterval(rec.createdAt),
+            mt: TimeInterval(rec.modifiedAt),
+            at: TimeInterval(rec.accessedAt),
+            a: rec.attributes.rawValue,
+            t: rec.tag.rawValue,
             c: childList
         )
     }
 
-    private static func populateNode(_ target: FileNode, from src: SerializedNode, in tree: DiskTree) {
-        target.diskSize = src.ds
-        target.logicalSize = src.ls
-        target.xattrSize = src.xs
-        target.createdAt = src.ct
-        target.modifiedAt = src.mt
-        target.accessedAt = src.at
-        target.attributes = FileAttributes(rawValue: src.a)
-        target.tag = TagColor(rawValue: src.t) ?? .none
-        target.isScanned = true
+    private static func populateNode(_ targetId: NodeID, from src: SerializedNode, in tree: DiskTree) {
+        tree.configureNodeUnlocked(
+            targetId,
+            diskSize: src.ds,
+            logicalSize: src.ls,
+            xattrSize: src.xs,
+            createdAt: src.ct,
+            modifiedAt: src.mt,
+            accessedAt: src.at,
+            attributes: FileAttributes(rawValue: src.a),
+            tag: TagColor(rawValue: src.t) ?? .none,
+            isScanned: true
+        )
 
         guard let kids = src.c else { return }
-        target.children.reserveCapacity(kids.count)
 
         var directFiles = 0
         var directFolders = 0
@@ -176,23 +186,26 @@ public enum SnapshotCodec {
         var totalFolders = 0
 
         for k in kids {
-            let child = tree.allocateNode(name: k.n, isDirectory: k.d, parent: target)
-            populateNode(child, from: k, in: tree)
-            target.children.append(child)
+            let childId = tree.allocateNodeUnlocked(name: k.n, isDirectory: k.d, parent: targetId)
+            populateNode(childId, from: k, in: tree)
+            tree.linkChildRawUnlocked(childId, to: targetId)
             if k.d {
                 directFolders += 1
-                totalFolders += 1 + child.totalFolderCount
-                totalFiles += child.totalFileCount
+                totalFolders += 1 + tree.totalFolderCountUnlocked(of: childId)
+                totalFiles += tree.totalFileCountUnlocked(of: childId)
             } else {
                 directFiles += 1
                 totalFiles += 1
             }
         }
 
-        target.directFileCount = directFiles
-        target.directFolderCount = directFolders
-        target.totalFileCount = totalFiles
-        target.totalFolderCount = totalFolders
+        tree.setDirectoryAllCountsUnlocked(
+            targetId,
+            directFiles: directFiles,
+            directFolders: directFolders,
+            totalFiles: totalFiles,
+            totalFolders: totalFolders
+        )
     }
 
     // MARK: - Compression (ZLIB)

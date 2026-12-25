@@ -13,8 +13,8 @@ import Darwin
 ///   external/cloud volumes are never double-counted or recursively looped.
 /// - **Hardlink deduplication**: tracks `(dev, inode)` for files with `linkCount > 1` so hardlinks
 ///   don't inflate total disk usage.
-/// - **Live navigable scanning & priority sub-scan**: attaches discovered directories/files in batches
-///   to `DiskTree` so the UI stays interactive from the first 50 ms.
+/// - **O(1) worker queue**: uses a head-index queue instead of `Array.removeFirst()` to eliminate
+///   O(n) `memmove` overhead on large directory trees.
 public final class FastScanner: @unchecked Sendable {
     // BSD flag for dataless / cloud-only FileProvider placeholders (macOS 10.15+)
     private static let sfDataless: UInt32 = 0x4000_0000
@@ -73,19 +73,21 @@ public final class FastScanner: @unchecked Sendable {
         refreshVolumeMetrics()
 
         tree.withWriteLock {
-            tree.clearSubtreeUnlocked(tree.root)
+            tree.clearSubtreeUnlocked(DiskTree.rootId)
         }
         onUpdate()
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
             self.runConcurrentScan(
-                startNode: self.tree.root,
+                startNodeId: DiskTree.rootId,
+                startPath: self.tree.rootPath,
                 isSubScan: false,
                 checkCancelled: { self.stateLock.withLock { self._isCancelled } }
             )
             let cancelled = self.stateLock.withLock { () -> Bool in
                 self._masterRunning = false
+                self._seenHardlinks.removeAll(keepingCapacity: false)
                 return self._isCancelled
             }
             self.refreshVolumeMetrics()
@@ -100,8 +102,17 @@ public final class FastScanner: @unchecked Sendable {
     }
 
     /// Launches a high-priority secondary scan focused on a zoomed directory, even while master scan runs.
-    public func startSubScan(on node: FileNode) {
-        guard node.isDirectory, !node.isRoot else { return }
+    public func startSubScan(on nodeId: NodeID) {
+        let targetInfo: (path: String, valid: Bool) = tree.withReadLock {
+            guard tree.isValidUnlocked(nodeId),
+                  tree.isDirectoryUnlocked(nodeId),
+                  !tree.isRootUnlocked(nodeId) else {
+                return ("", false)
+            }
+            return (tree.fullPathUnlocked(of: nodeId), true)
+        }
+        guard targetInfo.valid else { return }
+
         let canStart = stateLock.withLock { () -> Bool in
             if _subScanRunning { return false }
             _subScanRunning = true
@@ -110,17 +121,18 @@ public final class FastScanner: @unchecked Sendable {
         }
         guard canStart else { return }
 
-        let targetPath = node.fullPath
+        let targetPath = targetInfo.path
         tree.setSubScanPath(targetPath)
         onUpdate()
 
         DispatchQueue.global(qos: .userInteractive).async { [weak self] in
             guard let self else { return }
             self.tree.withWriteLock {
-                self.tree.clearSubtreeUnlocked(node)
+                self.tree.clearSubtreeUnlocked(nodeId)
             }
             self.runConcurrentScan(
-                startNode: node,
+                startNodeId: nodeId,
+                startPath: targetPath,
                 isSubScan: true,
                 checkCancelled: { self.stateLock.withLock { self._isSubScanCancelled } }
             )
@@ -140,16 +152,35 @@ public final class FastScanner: @unchecked Sendable {
         }
     }
 
-    // MARK: - Concurrent Worker Queue
+    // MARK: - Special Path Filter (shared with FSEventsMonitor)
+
+    @inline(__always)
+    public static func shouldSkipSpecialPath(_ fullPath: String, rootPath: String) -> Bool {
+        if rootPath == "/" {
+            // Avoid macOS APFS firmlink double-counting & virtual filesystems
+            if fullPath == "/System/Volumes/Data" || fullPath.hasPrefix("/System/Volumes/Data/")
+                || fullPath == "/dev" || fullPath.hasPrefix("/dev/")
+                || fullPath == "/Volumes" || fullPath.hasPrefix("/Volumes/")
+                || fullPath == "/Network" || fullPath.hasPrefix("/Network/")
+                || fullPath == "/net" || fullPath.hasPrefix("/net/")
+                || fullPath == "/home" || fullPath.hasPrefix("/home/") {
+                return true
+            }
+        }
+        return false
+    }
+
+    // MARK: - Concurrent Worker Queue (O(1) Head-Index FIFO)
 
     private struct WorkItem: Sendable {
-        let node: FileNode
+        let nodeId: NodeID
         let path: String
     }
 
     private final class ScanQueueState: @unchecked Sendable {
         let condition = NSCondition()
         var queue: [WorkItem]
+        var head: Int = 0
         var activeWorkers = 0
         let notifyLock = NSLock()
         var lastNotifyTime: CFAbsoluteTime = CFAbsoluteTimeGetCurrent()
@@ -157,20 +188,42 @@ public final class FastScanner: @unchecked Sendable {
         init(initial: WorkItem) {
             self.queue = [initial]
         }
+
+        @inline(__always)
+        var isEmpty: Bool {
+            head >= queue.count
+        }
+
+        @inline(__always)
+        func popFirst() -> WorkItem {
+            let item = queue[head]
+            head += 1
+            // Amortized O(1) compaction: only shift when half the buffer is consumed and large enough
+            if head >= 4096 && head * 2 >= queue.count {
+                queue.removeFirst(head)
+                head = 0
+            }
+            return item
+        }
+
+        func clear() {
+            queue.removeAll(keepingCapacity: false)
+            head = 0
+        }
     }
 
     private func runConcurrentScan(
-        startNode: FileNode,
+        startNodeId: NodeID,
+        startPath: String,
         isSubScan: Bool,
         checkCancelled: @escaping @Sendable () -> Bool
     ) {
-        let rootPath = startNode.fullPath
         var rootStat = stat()
-        guard lstat(rootPath, &rootStat) == 0 else {
-            logScanError(path: rootPath, err: errno)
+        guard lstat(startPath, &rootStat) == 0 else {
+            logScanError(path: startPath, err: errno)
             return
         }
-        let rootDev = UInt64(rootStat.st_dev)
+        let rootDev = UInt64(bitPattern: Int64(rootStat.st_dev))
         let stayOnSameDevice = tree.isVolumeRoot && !isSubScan
         let cfg = configProvider()
         let scanXattr = cfg.scanExtendedAttributes
@@ -181,7 +234,7 @@ public final class FastScanner: @unchecked Sendable {
             ? max(2, min(4, ProcessInfo.processInfo.activeProcessorCount / 2))
             : max(2, min(8, ProcessInfo.processInfo.activeProcessorCount))
 
-        let qState = ScanQueueState(initial: WorkItem(node: startNode, path: rootPath))
+        let qState = ScanQueueState(initial: WorkItem(nodeId: startNodeId, path: startPath))
 
         let group = DispatchGroup()
         let concurrentQueue = DispatchQueue(
@@ -202,27 +255,27 @@ public final class FastScanner: @unchecked Sendable {
                 while true {
                     if checkCancelled() {
                         qState.condition.lock()
-                        qState.queue.removeAll()
+                        qState.clear()
                         qState.condition.broadcast()
                         qState.condition.unlock()
                         return
                     }
 
                     qState.condition.lock()
-                    while qState.queue.isEmpty && qState.activeWorkers > 0 && !checkCancelled() {
+                    while qState.isEmpty && qState.activeWorkers > 0 && !checkCancelled() {
                         qState.condition.wait()
                     }
-                    if qState.queue.isEmpty || checkCancelled() {
+                    if qState.isEmpty || checkCancelled() {
                         qState.condition.unlock()
                         return
                     }
-                    // Pop from front (BFS-like) so top-level folders populate immediately for instant visual feedback!
-                    let item = qState.queue.removeFirst()
+                    // O(1) BFS pop so top-level folders populate immediately without O(n) memmove!
+                    let item = qState.popFirst()
                     qState.activeWorkers += 1
                     qState.condition.unlock()
 
                     let subDirs = self.scanDirectory(
-                        node: item.node,
+                        nodeId: item.nodeId,
                         path: item.path,
                         rootDev: rootDev,
                         stayOnSameDevice: stayOnSameDevice,
@@ -241,10 +294,10 @@ public final class FastScanner: @unchecked Sendable {
                     qState.condition.broadcast()
                     qState.condition.unlock()
 
-                    // Throttle UI update pings to ~25 Hz max from scanner
+                    // Throttle UI update pings to ~20 Hz max from scanner
                     let shouldPing = qState.notifyLock.withLock { () -> Bool in
                         let now = CFAbsoluteTimeGetCurrent()
-                        if now - qState.lastNotifyTime >= 0.04 {
+                        if now - qState.lastNotifyTime >= 0.05 {
                             qState.lastNotifyTime = now
                             return true
                         }
@@ -276,23 +329,8 @@ public final class FastScanner: @unchecked Sendable {
         let dev: UInt64
     }
 
-    private func shouldSkipSpecialPath(_ fullPath: String, rootPath: String) -> Bool {
-        if rootPath == "/" {
-            // Avoid macOS APFS firmlink double-counting & virtual filesystems
-            if fullPath == "/System/Volumes/Data"
-                || fullPath == "/dev"
-                || fullPath == "/Volumes"
-                || fullPath == "/Network"
-                || fullPath == "/net"
-                || fullPath == "/home" {
-                return true
-            }
-        }
-        return false
-    }
-
     private func scanDirectory(
-        node: FileNode,
+        nodeId: NodeID,
         path: String,
         rootDev: UInt64,
         stayOnSameDevice: Bool,
@@ -311,9 +349,9 @@ public final class FastScanner: @unchecked Sendable {
         defer { close(fd) }
 
         // Check mount boundary if staying on same device
-        if stayOnSameDevice && !node.isRoot {
+        if stayOnSameDevice && nodeId != DiskTree.rootId {
             var dirStat = stat()
-            if fstat(fd, &dirStat) == 0 && UInt64(dirStat.st_dev) != rootDev {
+            if fstat(fd, &dirStat) == 0 && UInt64(bitPattern: Int64(dirStat.st_dev)) != rootDev {
                 return []
             }
         }
@@ -464,7 +502,7 @@ public final class FastScanner: @unchecked Sendable {
                 if name.isEmpty || name == "." || name == ".." { continue }
 
                 let childPath = path == "/" ? "/\(name)" : "\(path)/\(name)"
-                if shouldSkipSpecialPath(childPath, rootPath: tree.rootPath) { continue }
+                if Self.shouldSkipSpecialPath(childPath, rootPath: tree.rootPath) { continue }
 
                 let isDir = (objType == VDIR.rawValue)
                 let isSymlink = (objType == VLNK.rawValue)
@@ -493,7 +531,6 @@ public final class FastScanner: @unchecked Sendable {
                     } else {
                         disk = UInt64(max(0, allocSize > 0 ? allocSize : dataAllocSize))
                         if disk == 0 && logical > 0 && !isSymlink {
-                            // Sparse file or filesystem not reporting allocSize
                             attrs.insert(.sparse)
                         } else if disk > 0 && disk < logical && !attrs.contains(.compressed) {
                             attrs.insert(.sparse)
@@ -550,30 +587,31 @@ public final class FastScanner: @unchecked Sendable {
         let blinkUntil = enableFlash ? (now + 0.55) : 0
 
         tree.withWriteLock {
+            guard tree.isValidUnlocked(nodeId) else { return }
             var addedDisk: UInt64 = 0
             var addedLogical: UInt64 = 0
             var addedFiles = 0
             var addedFolders = 0
 
-            node.children.reserveCapacity(entries.count)
             for e in entries {
-                let child = tree.allocateNode(name: e.name, isDirectory: e.isDirectory, parent: node)
-                child.diskSize = e.diskSize
-                child.logicalSize = e.logicalSize
-                child.xattrSize = e.xattrSize
-                child.createdAt = e.createdAt
-                child.modifiedAt = e.modifiedAt
-                child.accessedAt = e.accessedAt
-                child.attributes = e.attributes
-                child.inode = e.inode
-                child.deviceId = e.dev
-                child.blinkUntil = blinkUntil
-
-                node.children.append(child)
+                let childId = tree.allocateNodeUnlocked(name: e.name, isDirectory: e.isDirectory, parent: nodeId)
+                tree.configureNodeUnlocked(
+                    childId,
+                    diskSize: e.diskSize,
+                    logicalSize: e.logicalSize,
+                    xattrSize: e.xattrSize,
+                    createdAt: e.createdAt,
+                    modifiedAt: e.modifiedAt,
+                    accessedAt: e.accessedAt,
+                    attributes: e.attributes,
+                    inode: e.inode,
+                    deviceId: e.dev
+                )
+                tree.linkChildRawUnlocked(childId, to: nodeId)
                 if e.isDirectory {
                     addedFolders += 1
                     let childPath = path == "/" ? "/\(e.name)" : "\(path)/\(e.name)"
-                    subDirs.append(WorkItem(node: child, path: childPath))
+                    subDirs.append(WorkItem(nodeId: childId, path: childPath))
                 } else {
                     addedFiles += 1
                     addedDisk &+= e.diskSize
@@ -581,16 +619,15 @@ public final class FastScanner: @unchecked Sendable {
                 }
             }
 
-            node.directFileCount = addedFiles
-            node.directFolderCount = addedFolders
-            node.isScanned = true
+            tree.setDirectoryCountsUnlocked(nodeId, directFiles: addedFiles, directFolders: addedFolders, isScanned: true)
             if enableFlash && (addedFiles > 0 || addedFolders > 0) {
-                node.blinkUntil = blinkUntil
+                // Blink the scanned directory rather than storing thousands of per-file blink timestamps
+                tree.setBlinkUntilUnlocked(blinkUntil, for: nodeId)
             }
 
             tree.incrementScannedItems(by: entries.count)
             tree.propagateSizeDeltaUnlocked(
-                from: node,
+                from: nodeId,
                 diskDelta: Int64(addedDisk),
                 logicalDelta: Int64(addedLogical),
                 fileCountDelta: addedFiles,
@@ -622,7 +659,7 @@ public final class FastScanner: @unchecked Sendable {
             }
             if name == "." || name == ".." { continue }
             let childPath = path == "/" ? "/\(name)" : "\(path)/\(name)"
-            if shouldSkipSpecialPath(childPath, rootPath: tree.rootPath) { continue }
+            if Self.shouldSkipSpecialPath(childPath, rootPath: tree.rootPath) { continue }
 
             var st = stat()
             guard lstat(childPath, &st) == 0 else { continue }

@@ -5,6 +5,17 @@ All notable changes to **ByteHound** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-25
+
+### Performance & Reliability
+
+- **Flat-Arena Memory Architecture (~70–75% Lower RAM)**: Replaced per-file heap objects and the `nodesById` dictionary with a contiguous 64-byte (`NodeRecord`, single CPU cache line) flat arena, a packed UTF-8 `namePool`, interned `UInt16` extension IDs, directory-only `DirMeta`, and sparse side tables for xattrs/blinks—cutting full-disk RAM usage by ~3–4× (under ~90–100 bytes/file).
+- **Zero-CPU Pause on Screen Lock, Display Sleep & Hidden Windows**: ByteHound now stops all refresh/animation timers and pauses `FSEventsMonitor` whenever the Mac is locked, asleep, or all viewer windows are hidden/minimized—eliminating background CPU and `WindowServer` load. On unlock/resume, `FSEventsMonitor` seamlessly replays missed events from its saved `lastEventId` journal cursor so views stay up to date automatically.
+- **Smarter `FSEventsMonitor` Filtering & Coalescing**: Shares `FastScanner`'s special-path exclusions (`/System/Volumes/Data`, `/Volumes`, `/dev`, etc.), respects `st_dev` mount boundaries, remaps symlinked root paths (e.g. `/var` ↔ `/private/var`), coalesces bursts over 1.5s without `NoDefer`, batches `lstat` calls outside the tree lock, and starts live watching only after the initial master scan finishes.
+- **Cached Retina Treemap Rendering & Precomputed Colors**: Renders the static treemap once into an offscreen Retina `CGImage` and blits it during hover, tooltips, and DynaZoom—drawing only lightweight dynamic overlays on top—paired with `TreemapColorPalette` to eliminate repeated hex parsing and color-space conversions (~90% lower interaction CPU).
+- **Async Off-Main-Thread Filtering & Layout**: Moves `FilterEngine.evaluate` (now matching UTF-8 bytes directly in `namePool` with zero `String` allocations for ASCII names) and `SquarifiedLayout.compute` onto a background queue with cached filter evaluations, and caps post-scan FSEvents redraws at 2 FPS.
+- **O(1) Scanner Queue**: Replaced `Array.removeFirst()` in `FastScanner`'s worker queue with an amortized O(1) head-index queue, eliminating `memmove` spikes during large directory scans.
+
 ## [1.0.0] - 2026-12-25
 
 ### Added

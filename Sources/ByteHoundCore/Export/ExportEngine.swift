@@ -18,7 +18,7 @@ public enum ExportEngine {
     public static func render(
         profile: ExportProfile,
         tree: DiskTree,
-        focusNode: FileNode,
+        focusNodeId: NodeID,
         evaluation: FilterEvaluation,
         maxItems: Int? = nil
     ) -> String {
@@ -26,25 +26,28 @@ public enum ExportEngine {
         let now = Date().timeIntervalSince1970
 
         tree.withReadLock {
+            guard tree.isValidUnlocked(focusNodeId) else { return }
             var counters = Counters()
-            let rootCtx = makeContext(node: focusNode, nestingLevel: 0, counters: counters, now: now, evaluation: evaluation)
+            let rootCtx = makeContext(nodeId: focusNodeId, tree: tree, nestingLevel: 0, counters: counters, now: now, evaluation: evaluation)
             if !profile.headerTemplate.isEmpty {
                 output.append(evaluateTemplate(profile.headerTemplate, context: rootCtx))
             }
 
             var emitted = 0
-            func visitChildren(of container: FileNode, level: Int) {
-                var kids = container.children.filter { child in
-                    if evaluation.filter.isEmpty { return true }
-                    return evaluation.effectiveSize(for: child) > 0
+            func visitChildren(of containerId: NodeID, level: Int) {
+                var kids: [NodeID] = []
+                tree.forEachChildUnlocked(of: containerId) { childId in
+                    if evaluation.filter.isEmpty || evaluation.effectiveSize(for: childId, in: tree) > 0 {
+                        kids.append(childId)
+                    }
                 }
-                sortNodes(&kids, profile: profile, evaluation: evaluation)
+                sortNodes(&kids, in: tree, profile: profile, evaluation: evaluation)
 
                 var localIdx = 0
                 var localFileIdx = 0
                 var localFolderIdx = 0
 
-                for child in kids {
+                for childId in kids {
                     if let limit = maxItems, emitted >= limit { return }
 
                     var nodeCounters = counters
@@ -53,14 +56,15 @@ public enum ExportEngine {
                     nodeCounters.localFolderCount = localFolderIdx
                     nodeCounters.localContainerCount = localFolderIdx
 
-                    let ctx = makeContext(node: child, nestingLevel: level, counters: nodeCounters, now: now, evaluation: evaluation)
+                    let ctx = makeContext(nodeId: childId, tree: tree, nestingLevel: level, counters: nodeCounters, now: now, evaluation: evaluation)
                     let rendered = evaluateTemplate(profile.detailTemplate, context: ctx)
                     output.append(rendered)
 
                     emitted += 1
                     counters.count += 1
                     localIdx += 1
-                    if child.isDirectory {
+                    let isDir = tree.isDirectoryUnlocked(childId)
+                    if isDir {
                         counters.folderCount += 1
                         counters.containerCount += 1
                         localFolderIdx += 1
@@ -69,15 +73,15 @@ public enum ExportEngine {
                         localFileIdx += 1
                     }
 
-                    if child.isDirectory {
-                        visitChildren(of: child, level: level + 1)
+                    if isDir {
+                        visitChildren(of: childId, level: level + 1)
                     }
                 }
             }
 
-            visitChildren(of: focusNode, level: 0)
+            visitChildren(of: focusNodeId, level: 0)
 
-            let footerCtx = makeContext(node: focusNode, nestingLevel: 0, counters: counters, now: now, evaluation: evaluation)
+            let footerCtx = makeContext(nodeId: focusNodeId, tree: tree, nestingLevel: 0, counters: counters, now: now, evaluation: evaluation)
             if !profile.footerTemplate.isEmpty {
                 output.append(evaluateTemplate(profile.footerTemplate, context: footerCtx))
             }
@@ -86,8 +90,11 @@ public enum ExportEngine {
         return output
     }
 
-    private static func sortNodes(_ nodes: inout [FileNode], profile: ExportProfile, evaluation: FilterEvaluation) {
-        nodes.sort { lhs, rhs in
+    private static func sortNodes(_ nodes: inout [NodeID], in tree: DiskTree, profile: ExportProfile, evaluation: FilterEvaluation) {
+        nodes.sort { lhsId, rhsId in
+            let lhs = tree.nodes[Int(lhsId)]
+            let rhs = tree.nodes[Int(rhsId)]
+
             // Block sort
             switch profile.blockSort {
             case .foldersFirst:
@@ -104,19 +111,19 @@ public enum ExportEngine {
             case .none:
                 return false
             case .name:
-                asc = lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+                asc = tree.nameUnlocked(of: lhsId).localizedCaseInsensitiveCompare(tree.nameUnlocked(of: rhsId)) == .orderedAscending
             case .size:
-                let ls = evaluation.filter.isEmpty ? lhs.logicalSize : evaluation.effectiveSize(for: lhs)
-                let rs = evaluation.filter.isEmpty ? rhs.logicalSize : evaluation.effectiveSize(for: rhs)
-                if ls == rs { return lhs.name < rhs.name }
+                let ls = evaluation.filter.isEmpty ? lhs.logicalSize : evaluation.effectiveSize(for: lhsId, in: tree)
+                let rs = evaluation.filter.isEmpty ? rhs.logicalSize : evaluation.effectiveSize(for: rhsId, in: tree)
+                if ls == rs { return tree.nameUnlocked(of: lhsId) < tree.nameUnlocked(of: rhsId) }
                 asc = ls < rs
             case .diskSize:
-                let ls = evaluation.filter.isEmpty ? lhs.diskSize : evaluation.effectiveSize(for: lhs)
-                let rs = evaluation.filter.isEmpty ? rhs.diskSize : evaluation.effectiveSize(for: rhs)
-                if ls == rs { return lhs.name < rhs.name }
+                let ls = evaluation.filter.isEmpty ? lhs.diskSize : evaluation.effectiveSize(for: lhsId, in: tree)
+                let rs = evaluation.filter.isEmpty ? rhs.diskSize : evaluation.effectiveSize(for: rhsId, in: tree)
+                if ls == rs { return tree.nameUnlocked(of: lhsId) < tree.nameUnlocked(of: rhsId) }
                 asc = ls < rs
             case .modifiedDate:
-                if lhs.modifiedAt == rhs.modifiedAt { return lhs.name < rhs.name }
+                if lhs.modifiedAt == rhs.modifiedAt { return tree.nameUnlocked(of: lhsId) < tree.nameUnlocked(of: rhsId) }
                 asc = lhs.modifiedAt < rhs.modifiedAt
             }
             return profile.descending ? !asc : asc
@@ -131,24 +138,30 @@ public enum ExportEngine {
     }
 
     private static func makeContext(
-        node: FileNode,
+        nodeId: NodeID,
+        tree: DiskTree,
         nestingLevel: Int,
         counters: Counters,
         now: TimeInterval,
         evaluation: FilterEvaluation
     ) -> TemplateContext {
-        let fullPath = node.fullPath
+        let rec = tree.nodes[Int(nodeId)]
+        let fullPath = tree.fullPathUnlocked(of: nodeId)
         let url = URL(fileURLWithPath: fullPath)
         let parentPath = url.deletingLastPathComponent().path
-        let filename = node.name
-        let ext = node.isDirectory ? "" : url.pathExtension
-        let fileStem = node.isDirectory ? filename : url.deletingPathExtension().lastPathComponent
+        let filename = tree.nameUnlocked(of: nodeId)
+        let ext = rec.isDirectory ? "" : url.pathExtension
+        let fileStem = rec.isDirectory ? filename : url.deletingPathExtension().lastPathComponent
 
-        let diskBytes = evaluation.filter.isEmpty ? node.diskSize : evaluation.effectiveSize(for: node)
-        let logicalBytes = node.logicalSize
+        let diskBytes = evaluation.filter.isEmpty ? rec.diskSize : evaluation.effectiveSize(for: nodeId, in: tree)
+        let logicalBytes = rec.logicalSize
 
-        let containsFiles = node.directFileCount > 0
-        let containsFolders = node.directFolderCount > 0
+        let containsFiles = tree.directFileCountUnlocked(of: nodeId) > 0
+        let containsFolders = tree.directFolderCountUnlocked(of: nodeId) > 0
+
+        let created = TimeInterval(rec.createdAt)
+        let modified = TimeInterval(rec.modifiedAt)
+        let accessed = TimeInterval(rec.accessedAt)
 
         let dict: [String: String] = [
             "pathfile": fullPath,
@@ -160,18 +173,18 @@ public enum ExportEngine {
             "sizebytes": String(logicalBytes),
             "disksize": L10n.formatBytes(diskBytes),
             "disksizebytes": String(diskBytes),
-            "filecreatedate": L10n.formatDateOnly(node.createdAt),
-            "filecreatetime": L10n.formatTimeOnly(node.createdAt),
-            "filecreateage": L10n.formatAge(from: node.createdAt, now: now),
-            "filemodifydate": L10n.formatDateOnly(node.modifiedAt),
-            "filemodifytime": L10n.formatTimeOnly(node.modifiedAt),
-            "filemodifyage": L10n.formatAge(from: node.modifiedAt, now: now),
-            "fileaccessdate": L10n.formatDateOnly(node.accessedAt),
-            "fileaccesstime": L10n.formatTimeOnly(node.accessedAt),
-            "fileaccessage": L10n.formatAge(from: node.accessedAt, now: now),
-            "isfile": node.isDirectory ? "false" : "true",
-            "isfolder": node.isDirectory ? "true" : "false",
-            "iscontainer": node.isDirectory ? "true" : "false",
+            "filecreatedate": L10n.formatDateOnly(created),
+            "filecreatetime": L10n.formatTimeOnly(created),
+            "filecreateage": L10n.formatAge(from: created, now: now),
+            "filemodifydate": L10n.formatDateOnly(modified),
+            "filemodifytime": L10n.formatTimeOnly(modified),
+            "filemodifyage": L10n.formatAge(from: modified, now: now),
+            "fileaccessdate": L10n.formatDateOnly(accessed),
+            "fileaccesstime": L10n.formatTimeOnly(accessed),
+            "fileaccessage": L10n.formatAge(from: accessed, now: now),
+            "isfile": rec.isDirectory ? "false" : "true",
+            "isfolder": rec.isDirectory ? "true" : "false",
+            "iscontainer": rec.isDirectory ? "true" : "false",
             "containsfiles": containsFiles ? "true" : "false",
             "containsfolders": containsFolders ? "true" : "false",
             "containscontainers": containsFolders ? "true" : "false",
@@ -184,7 +197,7 @@ public enum ExportEngine {
             "localfoldercount": String(counters.localFolderCount),
             "containercount": String(counters.containerCount),
             "localcontainercount": String(counters.localContainerCount),
-            "tag": node.effectiveTag.localizedName
+            "tag": tree.effectiveTagUnlocked(of: nodeId).localizedName
         ]
         return TemplateContext(tags: dict, nestingLevel: nestingLevel)
     }
@@ -193,15 +206,12 @@ public enum ExportEngine {
 
     private static func evaluateTemplate(_ template: String, context: TemplateContext) -> String {
         var source = template
-        var scriptMode = false
         if source.contains("{script}") {
-            scriptMode = true
             source = source.replacingOccurrences(of: "{script}", with: "")
             source = source.replacingOccurrences(of: "\r\n", with: "")
             source = source.replacingOccurrences(of: "\n", with: "")
             source = source.replacingOccurrences(of: "\t", with: "")
         }
-        _ = scriptMode
         return evalSegment(source, context: context)
     }
 
@@ -211,7 +221,6 @@ public enum ExportEngine {
         var i = 0
 
         while i < chars.count {
-            // 1. Tag <%...%>
             if chars[i] == "<", i + 1 < chars.count, chars[i + 1] == "%" {
                 if let closeIdx = findTagClose(chars, from: i + 2) {
                     let key = String(chars[(i + 2)..<closeIdx]).lowercased()
@@ -221,7 +230,6 @@ public enum ExportEngine {
                 }
             }
 
-            // 2. Command {...}
             if chars[i] == "{" {
                 if let closeIdx = findMatchingBrace(chars, openIndex: i) {
                     let body = String(chars[(i + 1)..<closeIdx])
@@ -285,7 +293,6 @@ public enum ExportEngine {
         return "{\(body)}"
     }
 
-    /// Evaluates `{v1}(==|!=|<=|>=|<|>){v2}?{then}[:{else}]`
     private static func evalIfCommand(_ expr: String, context: TemplateContext) -> String {
         let chars = Array(expr)
         guard !chars.isEmpty, chars[0] == "{",

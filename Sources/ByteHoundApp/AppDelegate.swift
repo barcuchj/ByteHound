@@ -11,6 +11,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pendingAutoCloseJobs = 0
     private var cliAutoCloseEnabled = false
 
+    // System sleep / lock / fast-user-switch tracking
+    private var isScreenLocked = false
+    private var isDisplayAsleep = false
+    private var isSessionResigned = false
+    private var isSystemPaused: Bool {
+        isScreenLocked || isDisplayAsleep || isSessionResigned
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Initialize Config & Language
         _ = ConfigStore.shared
@@ -18,6 +26,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Register macOS Finder Service ("Scan with ByteHound")
         NSApp.servicesProvider = self
+
+        // Observe screen lock, display sleep, system sleep, and session switch so ByteHound
+        // uses 0% CPU and stops WindowServer/FSEvents traffic while the Mac is locked or asleep.
+        subscribeSystemPowerNotifications()
 
         // Listen for log console auto-popup
         NotificationCenter.default.addObserver(
@@ -52,6 +64,71 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    // MARK: - System Lock / Sleep Lifecycle
+
+    private func subscribeSystemPowerNotifications() {
+        let wsNC = NSWorkspace.shared.notificationCenter
+        wsNC.addObserver(self, selector: #selector(handleDisplaySleep), name: NSWorkspace.screensDidSleepNotification, object: nil)
+        wsNC.addObserver(self, selector: #selector(handleDisplayWake), name: NSWorkspace.screensDidWakeNotification, object: nil)
+        wsNC.addObserver(self, selector: #selector(handleSystemSleep), name: NSWorkspace.willSleepNotification, object: nil)
+        wsNC.addObserver(self, selector: #selector(handleSystemWake), name: NSWorkspace.didWakeNotification, object: nil)
+        wsNC.addObserver(self, selector: #selector(handleSessionResigned), name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
+        wsNC.addObserver(self, selector: #selector(handleSessionBecameActive), name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+
+        let distNC = DistributedNotificationCenter.default()
+        distNC.addObserver(self, selector: #selector(handleScreenLocked), name: Notification.Name("com.apple.screenIsLocked"), object: nil)
+        distNC.addObserver(self, selector: #selector(handleScreenUnlocked), name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+    }
+
+    @objc private func handleScreenLocked() {
+        isScreenLocked = true
+        propagateSystemPauseState()
+    }
+
+    @objc private func handleScreenUnlocked() {
+        isScreenLocked = false
+        isDisplayAsleep = false
+        propagateSystemPauseState()
+    }
+
+    @objc private func handleDisplaySleep() {
+        isDisplayAsleep = true
+        propagateSystemPauseState()
+    }
+
+    @objc private func handleDisplayWake() {
+        isDisplayAsleep = false
+        propagateSystemPauseState()
+    }
+
+    @objc private func handleSystemSleep() {
+        isDisplayAsleep = true
+        propagateSystemPauseState()
+    }
+
+    @objc private func handleSystemWake() {
+        isDisplayAsleep = false
+        propagateSystemPauseState()
+    }
+
+    @objc private func handleSessionResigned() {
+        isSessionResigned = true
+        propagateSystemPauseState()
+    }
+
+    @objc private func handleSessionBecameActive() {
+        isSessionResigned = false
+        propagateSystemPauseState()
+    }
+
+    private func propagateSystemPauseState() {
+        let paused = isSystemPaused
+        ScanSessionManager.shared.setSystemPaused(paused)
+        for win in mainWindows {
+            win.setSystemPaused(paused)
+        }
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }
@@ -65,7 +142,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Finder "Open With" / Dragging onto Dock icon
     func application(_ sender: NSApplication, openFiles filenames: [String]) {
-        // Ignore CLI keyword tokens if AppKit forwards raw argv before applicationDidFinishLaunching
         let cliKeywords: Set<String> = ["scan", "load", "filter", "export", "save", "autoclose", "help"]
         let realPaths = filenames.filter { f in
             !cliKeywords.contains(f.lowercased()) && FileManager.default.fileExists(atPath: f)
@@ -118,11 +194,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.cliExportJobFinished()
             }
         )
+        ctrl.setSystemPaused(isSystemPaused)
         cascadeWindow(ctrl.window)
         mainWindows.append(ctrl)
         ctrl.showWindow(nil)
 
-        // If reusing an already-completed shared cache, run CLI export right away
         if session.tree.scanState == .completed {
             ctrl.runPendingCLIAutoExportsIfReady()
         }
@@ -141,6 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self?.cliExportJobFinished()
                 }
             )
+            ctrl.setSystemPaused(isSystemPaused)
             cascadeWindow(ctrl.window)
             mainWindows.append(ctrl)
             ctrl.showWindow(nil)
@@ -274,12 +351,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let cfg = ConfigStore.shared.config
         guard cfg.popupLogConsoleOnEvent,
               !LogStore.shared.isPopupSuppressed,
+              !isSystemPaused,
               entry.severity == .warning || entry.severity == .error else {
             return
         }
         DispatchQueue.main.async { [weak self] in
-            if self?.logConsole?.window?.isVisible != true {
-                self?.showLogConsole()
+            guard let self, !self.isSystemPaused else { return }
+            if self.logConsole?.window?.isVisible != true {
+                self.showLogConsole()
             }
         }
     }

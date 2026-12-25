@@ -56,12 +56,12 @@ if cliPlan.autoClose && !cliPlan.jobs.isEmpty && cliPlan.jobs.contains(where: { 
         }
 
         let eval = tree.withReadLock {
-            FilterEngine.evaluate(filter: compiledFilter, root: tree.root, useDiskSize: cfg.useDiskSize)
+            FilterEngine.evaluate(filter: compiledFilter, tree: tree, root: DiskTree.rootId, useDiskSize: cfg.useDiskSize)
         }
 
         for snapOut in job.saveSnapshotPaths {
             do {
-                try SnapshotCodec.save(tree: tree, focusNode: tree.root, evaluation: eval, to: URL(fileURLWithPath: snapOut))
+                try SnapshotCodec.save(tree: tree, focusNodeId: DiskTree.rootId, evaluation: eval, to: URL(fileURLWithPath: snapOut))
                 print("Saved snapshot: \(snapOut)")
             } catch {
                 fputs("ByteHound save error: \(error.localizedDescription)\n", stderr)
@@ -75,7 +75,7 @@ if cliPlan.autoClose && !cliPlan.jobs.isEmpty && cliPlan.jobs.contains(where: { 
                 hadError = true
                 continue
             }
-            let rendered = ExportEngine.render(profile: profile, tree: tree, focusNode: tree.root, evaluation: eval)
+            let rendered = ExportEngine.render(profile: profile, tree: tree, focusNodeId: DiskTree.rootId, evaluation: eval)
             do {
                 try rendered.write(toFile: exp.outputPath, atomically: true, encoding: .utf8)
                 print("Exported '\(exp.profileName)' to: \(exp.outputPath)")

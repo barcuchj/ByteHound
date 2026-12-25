@@ -3,11 +3,14 @@ import ByteHoundCore
 
 /// Main SpaceSniffer-style window displaying a single interactive treemap view
 /// backed by a shared `ScanSession`, with browser-like navigation, detail depth,
-/// single-line filter, progress bar, status bar, DynaSmooth FPS, and occlusion throttling.
+/// single-line filter, progress bar, status bar, async off-main-thread filtering/layout,
+/// DynaSmooth FPS, and zero-CPU pause while occluded, miniaturized, locked, or asleep.
 final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFieldDelegate, TreemapViewDelegate {
     let session: ScanSession
-    private var focusNodeId: UInt64
-    private var history: [UInt64] = []
+    private let viewerId = UUID()
+
+    private var focusNodeId: NodeID
+    private var history: [NodeID] = []
     private var historyIndex: Int = 0
 
     private var detailLevel: Int
@@ -15,13 +18,27 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
     private var showFreeSpace: Bool
     private var showUnknownSpace: Bool
     private var filterGrayOut: Bool
-    private var selectedNodeId: UInt64?
+    private var selectedNodeId: NodeID?
 
     private var compiledFilter: CompiledFilter = .empty
     private var currentEvaluation: FilterEvaluation = .unfiltered
     private var lastRenderedRevision: UInt64 = 0
     private var lastLayoutBounds: CGRect = .zero
     private var forceRelayout = true
+
+    // Async filtering & layout pipeline (keeps typing & UI 100% responsive on multi-million-file trees)
+    private final class FilterCacheBox: @unchecked Sendable {
+        var filter: CompiledFilter = .empty
+        var focusNodeId: NodeID = .invalid
+        var revision: UInt64 = UInt64.max
+        var useDiskSize: Bool = true
+        var evaluation: FilterEvaluation = .unfiltered
+    }
+    private let layoutQueue = DispatchQueue(label: "com.bytehound.layout", qos: .userInitiated)
+    private let filterCache = FilterCacheBox()
+    private var layoutGeneration: UInt64 = 0
+    private var layoutInFlight: Bool = false
+    private var pendingRelayout: Bool = false
 
     // UI Elements
     private let treemapView = TreemapNSView()
@@ -47,8 +64,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
 
     nonisolated(unsafe) private var refreshTimer: Timer?
     private var isWindowOccluded = false
+    private var isWindowMiniaturized = false
+    private var isSystemPaused = false
     private var pendingCLIAutoJobs: CLIViewJob?
     private var onCLIAutoJobsFinished: (() -> Void)?
+
+    private var isEffectivelyPaused: Bool {
+        isWindowOccluded || isWindowMiniaturized || isSystemPaused
+    }
 
     init(
         session: ScanSession,
@@ -67,10 +90,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         self.pendingCLIAutoJobs = cliJob
         self.onCLIAutoJobsFinished = onCLIAutoJobsFinished
 
-        if let initialFocusPath, let found = session.tree.findNode(atPath: initialFocusPath) {
-            self.focusNodeId = found.id
+        if let initialFocusPath, let foundId = session.tree.findNodeId(atPath: initialFocusPath) {
+            self.focusNodeId = foundId
         } else {
-            self.focusNodeId = session.tree.root.id
+            self.focusNodeId = DiskTree.rootId
         }
         self.history = [self.focusNodeId]
         self.historyIndex = 0
@@ -94,7 +117,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
             applyFilterText(initialFilter)
         }
 
-        recomputeAndRender()
+        session.setViewerVisible(true, viewerId: viewerId)
+        scheduleLayout(force: true)
         startRefreshTimer()
     }
 
@@ -107,12 +131,36 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         refreshTimer?.invalidate()
     }
 
+    // MARK: - Pause / Resume (Zero CPU while locked, asleep, minimized, or hidden)
+
+    func setSystemPaused(_ paused: Bool) {
+        guard isSystemPaused != paused else { return }
+        isSystemPaused = paused
+        updatePauseState()
+    }
+
+    private func updatePauseState() {
+        let paused = isEffectivelyPaused
+        treemapView.isPaused = paused
+        session.setViewerVisible(!paused, viewerId: viewerId)
+
+        if paused {
+            refreshTimer?.invalidate()
+            refreshTimer = nil
+        } else {
+            if refreshTimer == nil {
+                startRefreshTimer()
+            }
+            forceRelayout = true
+            scheduleLayout(force: true)
+        }
+    }
+
     // MARK: - UI Construction
 
     private func buildUI() {
         guard let content = window?.contentView else { return }
 
-        // Top classic SpaceSniffer compact toolbar bar
         let topBar = NSView()
         topBar.translatesAutoresizingMaskIntoConstraints = false
         topBar.wantsLayer = true
@@ -151,7 +199,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
             buttonStack.addArrangedSubview(v)
         }
 
-        // Filter input + buttons
         filterField.translatesAutoresizingMaskIntoConstraints = false
         filterField.placeholderString = L10n.tr("toolbar.filter.placeholder")
         filterField.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
@@ -175,7 +222,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         clearFilterButton.translatesAutoresizingMaskIntoConstraints = false
         clearFilterButton.isHidden = true
 
-        // Progress bar (upper right, just like SpaceSniffer)
         progressBar.isIndeterminate = false
         progressBar.minValue = 0
         progressBar.maxValue = 100
@@ -195,11 +241,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         topBar.addSubview(progressBar)
         topBar.addSubview(progressLabel)
 
-        // Treemap canvas
         treemapView.translatesAutoresizingMaskIntoConstraints = false
         treemapView.delegate = self
 
-        // Bottom status bar
         let statusBar = NSView()
         statusBar.translatesAutoresizingMaskIntoConstraints = false
         statusBar.wantsLayer = true
@@ -317,7 +361,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
 
     private func startRefreshTimer() {
         refreshTimer?.invalidate()
-        refreshTimer = Timer.scheduledTimer(withTimeInterval: 0.06, repeats: true) { [weak self] _ in
+        guard !isEffectivelyPaused else { return }
+        refreshTimer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.refreshTick()
             }
@@ -327,8 +372,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
     private var lastRenderTimestamp: CFAbsoluteTime = 0
 
     private func refreshTick() {
-        // Automatic occlusion throttling: skip rendering while minimized/hidden so scan uses 100% CPU!
-        if isWindowOccluded || (window?.isMiniaturized ?? false) {
+        if isEffectivelyPaused || (window?.isMiniaturized ?? false) {
             return
         }
 
@@ -339,35 +383,44 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         let needsUpdate = forceRelayout || boundsChanged || (treeRev != lastRenderedRevision)
         guard needsUpdate else { return }
 
-        // DynaSmooth: full smoothness while user interacts; ramp down to 2.5 FPS during idle background scan
-        if !forceRelayout && !boundsChanged && session.scanner.isScanning {
-            let idleSec = CFAbsoluteTimeGetCurrent() - treemapView.lastMouseActivityTime
-            let targetFPS: Double
-            if cfg.dynaSmooth && idleSec > 1.5 {
-                targetFPS = max(2.0, min(cfg.animationFPS, 3.0))
+        let now = CFAbsoluteTimeGetCurrent()
+
+        // Rate-limit background updates so neither scanning nor FSEvents ever thrash CPU/WindowServer
+        if !forceRelayout && !boundsChanged {
+            if session.scanner.isScanning {
+                let idleSec = now - treemapView.lastMouseActivityTime
+                let targetFPS: Double
+                if cfg.dynaSmooth && idleSec > 1.5 {
+                    targetFPS = max(2.0, min(cfg.animationFPS, 3.0))
+                } else {
+                    targetFPS = max(1.0, cfg.animationFPS)
+                }
+                if now - lastRenderTimestamp < (1.0 / targetFPS) {
+                    return
+                }
             } else {
-                targetFPS = max(1.0, cfg.animationFPS)
-            }
-            if CFAbsoluteTimeGetCurrent() - lastRenderTimestamp < (1.0 / targetFPS) {
-                return
+                // Post-scan FSEvents updates: cap redraws to max 2 FPS
+                if now - lastRenderTimestamp < 0.5 {
+                    return
+                }
             }
         }
 
-        recomputeAndRender()
+        scheduleLayout(force: forceRelayout || boundsChanged)
     }
 
     @objc private func handleSessionUpdate(_ note: Notification) {
-        // Refresh tick picks up revision deltas smoothly via DynaSmooth
+        // Picked up smoothly on the next refreshTick (or skipped completely when paused)
     }
 
     @objc private func handleSessionComplete(_ note: Notification) {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.forceRelayout = true
-            self.recomputeAndRender()
+            self.scheduleLayout(force: true)
 
             let completedNormally = (note.userInfo?["completed"] as? Bool) ?? true
-            if completedNormally && ConfigStore.shared.config.bounceDockOnComplete && !NSApp.isActive {
+            if completedNormally && ConfigStore.shared.config.bounceDockOnComplete && !NSApp.isActive && !self.isSystemPaused {
                 NSApp.requestUserAttention(.informationalRequest)
             }
             if completedNormally {
@@ -379,102 +432,184 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
     @objc private func handleConfigChange() {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
+            self.session.reconcileWatcherState()
             self.forceRelayout = true
-            self.recomputeAndRender()
+            self.scheduleLayout(force: true)
         }
     }
 
-    // MARK: - Core Layout & Render
+    // MARK: - Async Off-Main-Thread Filtering & Layout
+
+    private struct LayoutResult: Sendable {
+        let generation: UInt64
+        let resolvedFocusId: NodeID
+        let rects: [TreemapRect]
+        let evaluation: FilterEvaluation
+        let focusPath: String
+        let viewablePct: Double
+        let state: ScanState
+        let totalFiles: Int
+        let totalFolders: Int
+        let totalSize: UInt64
+        let freeBytes: UInt64
+        let revision: UInt64
+        let bounds: CGRect
+        let config: AppConfig
+        let useFileClasses: Bool
+        let selectedNodeId: NodeID?
+    }
 
     func recomputeAndRender() {
+        scheduleLayout(force: true)
+    }
+
+    private func scheduleLayout(force: Bool) {
+        if isEffectivelyPaused {
+            forceRelayout = true
+            return
+        }
+
+        if layoutInFlight && !force {
+            pendingRelayout = true
+            return
+        }
+
         let cfg = ConfigStore.shared.config
         let bounds = treemapView.treemapBounds
         lastLayoutBounds = bounds
         lastRenderTimestamp = CFAbsoluteTimeGetCurrent()
+        forceRelayout = false
+        pendingRelayout = false
 
-        let (rects, eval, focusPath, viewablePct, state, totalFiles, totalFolders, totalSize, freeBytes, rev) =
-            session.tree.withReadLock { () -> ([TreemapRect], FilterEvaluation, String, Double, ScanState, Int, Int, UInt64, UInt64, UInt64) in
-                let focusNode = session.tree.node(for: focusNodeId) ?? session.tree.root
-                if focusNode.id != focusNodeId {
-                    focusNodeId = focusNode.id
+        layoutGeneration &+= 1
+        let gen = layoutGeneration
+        layoutInFlight = true
+
+        let tree = session.tree
+        let requestedFocusId = focusNodeId
+        let selId = selectedNodeId
+        let filter = compiledFilter
+        let depth = detailLevel
+        let classes = useFileClasses
+        let free = showFreeSpace
+        let unknown = showUnknownSpace
+        let grayOut = filterGrayOut
+        let cache = filterCache
+
+        layoutQueue.async { [weak self] in
+            let res: LayoutResult = tree.withReadLock {
+                let effectiveFocusId = tree.isValidUnlocked(requestedFocusId) ? requestedFocusId : DiskTree.rootId
+                let rev = tree.revision
+
+                let eval: FilterEvaluation
+                if cache.revision == rev
+                    && cache.focusNodeId == effectiveFocusId
+                    && cache.useDiskSize == cfg.useDiskSize
+                    && cache.filter == filter {
+                    eval = cache.evaluation
+                } else {
+                    eval = FilterEngine.evaluate(
+                        filter: filter,
+                        tree: tree,
+                        root: effectiveFocusId,
+                        useDiskSize: cfg.useDiskSize
+                    )
+                    cache.filter = filter
+                    cache.focusNodeId = effectiveFocusId
+                    cache.revision = rev
+                    cache.useDiskSize = cfg.useDiskSize
+                    cache.evaluation = eval
                 }
-                let eval = FilterEngine.evaluate(
-                    filter: compiledFilter,
-                    root: focusNode,
-                    useDiskSize: cfg.useDiskSize
-                )
 
-                // Build selected ancestor path so single-click digging always expands the selected branch
-                var selectedAncestors: Set<UInt64> = []
-                if let selId = selectedNodeId, let selNode = session.tree.node(for: selId) {
-                    for anc in selNode.pathNodes() {
-                        selectedAncestors.insert(anc.id)
+                var selectedAncestors: Set<NodeID> = []
+                if let s = selId, tree.isValidUnlocked(s) {
+                    for ancId in tree.pathNodeIdsUnlocked(of: s) {
+                        selectedAncestors.insert(ancId)
                     }
                 }
 
                 let opts = SquarifiedLayout.Options(
-                    maxDetailDepth: detailLevel,
+                    maxDetailDepth: depth,
                     minElementSizePx: CGFloat(cfg.minElementSizePx),
                     aspectRatioBias: CGFloat(cfg.elementProportions),
                     sortItemsBySize: cfg.sortItemsBySize,
-                    showFreeSpace: showFreeSpace,
-                    showUnknownSpace: showUnknownSpace,
-                    filterGrayOut: filterGrayOut,
+                    showFreeSpace: free,
+                    showUnknownSpace: unknown,
+                    filterGrayOut: grayOut,
                     headerHeight: max(15, CGFloat(cfg.fontSize) + 6),
                     padding: 3,
                     selectedAncestorIds: selectedAncestors
                 )
 
                 let rects = SquarifiedLayout.compute(
-                    tree: session.tree,
-                    focusNode: focusNode,
+                    tree: tree,
+                    focusNodeId: effectiveFocusId,
                     bounds: bounds,
                     evaluation: eval,
                     options: opts
                 )
 
-                let rootSize = max(1, session.tree.root.size(useDiskSize: cfg.useDiskSize))
-                let focusSz = focusNode.size(useDiskSize: cfg.useDiskSize)
+                let rootSize = max(1, tree.sizeUnlocked(of: DiskTree.rootId, useDiskSize: cfg.useDiskSize))
+                let focusSz = tree.sizeUnlocked(of: effectiveFocusId, useDiskSize: cfg.useDiskSize)
                 let pct = min(1.0, Double(focusSz) / Double(rootSize))
 
-                return (
-                    rects,
-                    eval,
-                    focusNode.fullPath,
-                    pct,
-                    session.tree.scanState,
-                    focusNode.totalFileCount,
-                    focusNode.totalFolderCount,
-                    focusSz,
-                    session.tree.volumeAvailableBytes,
-                    session.tree.revision
+                return LayoutResult(
+                    generation: gen,
+                    resolvedFocusId: effectiveFocusId,
+                    rects: rects,
+                    evaluation: eval,
+                    focusPath: tree.fullPathUnlocked(of: effectiveFocusId),
+                    viewablePct: pct,
+                    state: tree.scanState,
+                    totalFiles: tree.totalFileCountUnlocked(of: effectiveFocusId),
+                    totalFolders: tree.totalFolderCountUnlocked(of: effectiveFocusId),
+                    totalSize: focusSz,
+                    freeBytes: tree.volumeAvailableBytes,
+                    revision: rev,
+                    bounds: bounds,
+                    config: cfg,
+                    useFileClasses: classes,
+                    selectedNodeId: selId
                 )
             }
 
-        currentEvaluation = eval
-        lastRenderedRevision = rev
-        forceRelayout = false
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.layoutInFlight = false
+                // Discard superseded results if a newer user-initiated layout already ran
+                if res.generation == self.layoutGeneration {
+                    self.focusNodeId = res.resolvedFocusId
+                    self.currentEvaluation = res.evaluation
+                    self.lastRenderedRevision = res.revision
 
-        treemapView.update(
-            tree: session.tree,
-            rects: rects,
-            config: cfg,
-            useFileClasses: useFileClasses,
-            viewablePercent: viewablePct,
-            selectedNodeId: selectedNodeId
-        )
+                    self.treemapView.update(
+                        tree: self.session.tree,
+                        rects: res.rects,
+                        config: res.config,
+                        useFileClasses: res.useFileClasses,
+                        viewablePercent: res.viewablePct,
+                        selectedNodeId: res.selectedNodeId
+                    )
 
-        updateChrome(
-            focusPath: focusPath,
-            state: state,
-            totalFiles: totalFiles,
-            totalFolders: totalFolders,
-            totalSize: totalSize,
-            freeBytes: freeBytes,
-            viewablePct: viewablePct,
-            eval: eval,
-            cfg: cfg
-        )
+                    self.updateChrome(
+                        focusPath: res.focusPath,
+                        state: res.state,
+                        totalFiles: res.totalFiles,
+                        totalFolders: res.totalFolders,
+                        totalSize: res.totalSize,
+                        freeBytes: res.freeBytes,
+                        viewablePct: res.viewablePct,
+                        eval: res.evaluation,
+                        cfg: res.config
+                    )
+                }
+
+                if self.pendingRelayout && !self.isEffectivelyPaused {
+                    self.pendingRelayout = false
+                    self.scheduleLayout(force: false)
+                }
+            }
+        }
     }
 
     private func updateChrome(
@@ -488,7 +623,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         eval: FilterEvaluation,
         cfg: AppConfig
     ) {
-        // Window title (includes drive free space & scan progress per SpaceSniffer v1.3.0.0!)
         var titleParts = [L10n.tr("app.name"), focusPath]
         if session.tree.isVolumeRoot && freeBytes > 0 {
             titleParts.append("\(L10n.formatBytes(freeBytes)) free")
@@ -498,33 +632,30 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         }
         window?.title = titleParts.joined(separator: " — ")
 
-        // Navigation buttons
         btnBack.isEnabled = historyIndex > 0
         btnForward.isEnabled = historyIndex < history.count - 1
-        btnUp.isEnabled = focusNodeId != session.tree.root.id
-        btnHome.isEnabled = focusNodeId != session.tree.root.id
+        btnUp.isEnabled = focusNodeId != DiskTree.rootId
+        btnHome.isEnabled = focusNodeId != DiskTree.rootId
 
-        // Scan buttons
         let isSnap = session.tree.isSnapshot
         btnScan.isEnabled = !isSnap
         btnScan.image = NSImage(
             systemSymbolName: session.scanner.isScanning ? "stop.fill" : "play.fill",
             accessibilityDescription: nil
         )
-        btnSubScan.isEnabled = !isSnap && focusNodeId != session.tree.root.id
+        btnSubScan.isEnabled = !isSnap && focusNodeId != DiskTree.rootId
         btnSubScan.image = NSImage(
             systemSymbolName: session.scanner.isSubScanning ? "stop.circle.fill" : "scope",
             accessibilityDescription: nil
         )
 
         btnClasses.state = useFileClasses ? .on : .off
-        btnFree.isEnabled = session.tree.isVolumeRoot && focusNodeId == session.tree.root.id
+        btnFree.isEnabled = session.tree.isVolumeRoot && focusNodeId == DiskTree.rootId
         btnFree.state = showFreeSpace ? .on : .off
-        btnUnknown.isEnabled = session.tree.isVolumeRoot && focusNodeId == session.tree.root.id
+        btnUnknown.isEnabled = session.tree.isVolumeRoot && focusNodeId == DiskTree.rootId
         btnUnknown.state = showUnknownSpace ? .on : .off
         btnGrayOut.state = filterGrayOut ? .on : .off
 
-        // Progress bar
         switch state {
         case .scanning:
             if let frac = session.tree.scanProgressFraction {
@@ -548,7 +679,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
             progressLabel.stringValue = L10n.tr("status.ready")
         }
 
-        // Status bar
         if let subPath = session.tree.subScanPath {
             statusLeftLabel.stringValue = L10n.tr("status.subscanning", subPath)
         } else if !eval.filter.isEmpty {
@@ -573,7 +703,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         }
 
         var badges: [String] = []
-        if focusNodeId != session.tree.root.id {
+        if focusNodeId != DiskTree.rootId {
             badges.append(L10n.tr("status.viewable_percent", viewablePct * 100))
         }
         if cfg.scanExtendedAttributes {
@@ -597,7 +727,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         historyIndex -= 1
         focusNodeId = history[historyIndex]
         forceRelayout = true
-        recomputeAndRender()
+        scheduleLayout(force: true)
         if let r = treemapView.rectForNode(oldFocus) {
             treemapView.triggerZoomAnimation(fromRect: r, zoomingIn: false, durationMs: ConfigStore.shared.config.zoomAnimationDurationMs)
         }
@@ -611,70 +741,71 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         focusNodeId = targetId
         forceRelayout = true
         treemapView.triggerZoomAnimation(fromRect: srcRect, zoomingIn: true, durationMs: ConfigStore.shared.config.zoomAnimationDurationMs)
-        recomputeAndRender()
+        scheduleLayout(force: true)
     }
 
     @objc func actionUp() {
-        let parentId: UInt64? = session.tree.withReadLock {
-            session.tree.node(for: focusNodeId)?.parent?.id
+        let parentId: NodeID = session.tree.withReadLock {
+            guard session.tree.isValidUnlocked(focusNodeId) else { return .invalid }
+            return session.tree.parentUnlocked(of: focusNodeId)
         }
-        guard let parentId else { return }
+        guard parentId != .invalid else { return }
         navigate(to: parentId, zoomingIn: false)
     }
 
     @objc func actionHome() {
-        guard focusNodeId != session.tree.root.id else { return }
-        navigate(to: session.tree.root.id, zoomingIn: false)
+        guard focusNodeId != DiskTree.rootId else { return }
+        navigate(to: DiskTree.rootId, zoomingIn: false)
     }
 
     @objc func actionToggleMasterScan() {
         pendingCLIAutoJobs = nil
         session.restartMasterScan()
         forceRelayout = true
-        recomputeAndRender()
+        scheduleLayout(force: true)
     }
 
     @objc func actionToggleSubScan() {
-        guard let node = session.tree.node(for: focusNodeId) else { return }
-        session.toggleSubScan(on: node)
+        guard session.tree.isValid(focusNodeId) else { return }
+        session.toggleSubScan(on: focusNodeId)
         forceRelayout = true
-        recomputeAndRender()
+        scheduleLayout(force: true)
     }
 
     @objc func actionLessDetail() {
         detailLevel = max(0, detailLevel - 1)
         forceRelayout = true
-        recomputeAndRender()
+        scheduleLayout(force: true)
     }
 
     @objc func actionMoreDetail() {
         detailLevel = min(10, detailLevel + 1)
         forceRelayout = true
-        recomputeAndRender()
+        scheduleLayout(force: true)
     }
 
     @objc func actionToggleFileClasses() {
         useFileClasses.toggle()
         forceRelayout = true
-        recomputeAndRender()
+        scheduleLayout(force: true)
     }
 
     @objc func actionToggleFreeSpace() {
         showFreeSpace.toggle()
         forceRelayout = true
-        recomputeAndRender()
+        scheduleLayout(force: true)
     }
 
     @objc func actionToggleUnknownSpace() {
         showUnknownSpace.toggle()
         forceRelayout = true
-        recomputeAndRender()
+        scheduleLayout(force: true)
     }
 
     @objc func actionToggleGrayOut() {
         filterGrayOut.toggle()
         forceRelayout = true
-        recomputeAndRender()
+        scheduleLayout(force: true)
     }
 
     @objc func actionFocusFilter() {
@@ -696,26 +827,26 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
     @objc func actionClearTagsInView() {
         session.tree.clearTags(under: focusNodeId)
         forceRelayout = true
-        recomputeAndRender()
+        scheduleLayout(force: true)
     }
 
     @objc func actionExport() {
-        guard let focusNode = session.tree.node(for: focusNodeId) else { return }
-        let exp = ExportWindowController(tree: session.tree, focusNode: focusNode, evaluation: currentEvaluation)
+        let validFocus = session.tree.isValid(focusNodeId) ? focusNodeId : DiskTree.rootId
+        let exp = ExportWindowController(tree: session.tree, focusNodeId: validFocus, evaluation: currentEvaluation)
         (NSApp.delegate as? AppDelegate)?.presentAuxiliaryWindow(exp)
     }
 
     @objc func actionSaveSnapshot() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.data]
-        panel.nameFieldStringValue = "\(session.tree.root.name).\(SnapshotCodec.fileExtension)"
+        panel.nameFieldStringValue = "\(session.tree.rootDisplayName).\(SnapshotCodec.fileExtension)"
         panel.beginSheetModal(for: window!) { [weak self] resp in
             guard resp == .OK, let url = panel.url, let self else { return }
-            let focusNode = self.session.tree.node(for: self.focusNodeId) ?? self.session.tree.root
+            let validFocus = self.session.tree.isValid(self.focusNodeId) ? self.focusNodeId : DiskTree.rootId
             do {
                 try SnapshotCodec.save(
                     tree: self.session.tree,
-                    focusNode: focusNode,
+                    focusNodeId: validFocus,
                     evaluation: self.currentEvaluation,
                     to: url
                 )
@@ -731,14 +862,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
             compiledFilter = try FilterParser.parse(raw, config: ConfigStore.shared.config)
             filterField.textColor = .labelColor
             forceRelayout = true
-            recomputeAndRender()
+            scheduleLayout(force: true)
         } catch {
             filterField.textColor = .systemRed
             statusLeftLabel.stringValue = L10n.tr("status.filter_error", error.localizedDescription)
         }
     }
 
-    private func navigate(to nodeId: UInt64, zoomingIn: Bool) {
+    private func navigate(to nodeId: NodeID, zoomingIn: Bool) {
         guard nodeId != focusNodeId else { return }
         let srcRect = zoomingIn ? treemapView.rectForNode(nodeId) : nil
         let oldFocus = focusNodeId
@@ -755,7 +886,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         if zoomingIn {
             treemapView.triggerZoomAnimation(fromRect: srcRect, zoomingIn: true, durationMs: ConfigStore.shared.config.zoomAnimationDurationMs)
         }
-        recomputeAndRender()
+        scheduleLayout(force: true)
         if !zoomingIn, let targetRect = treemapView.rectForNode(oldFocus) {
             treemapView.triggerZoomAnimation(fromRect: targetRect, zoomingIn: false, durationMs: ConfigStore.shared.config.zoomAnimationDurationMs)
         }
@@ -763,20 +894,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
 
     // MARK: - TreemapViewDelegate
 
-    func treemapView(_ view: TreemapNSView, didSelectNode nodeId: UInt64?) {
+    func treemapView(_ view: TreemapNSView, didSelectNode nodeId: NodeID?) {
         selectedNodeId = nodeId
-        // Single click on a folder drills into it by refreshing layout with selectedAncestorIds!
         forceRelayout = true
-        recomputeAndRender()
+        scheduleLayout(force: true)
     }
 
-    func treemapView(_ view: TreemapNSView, didHoverNode nodeId: UInt64?, rect: TreemapRect?) {
-        if let nodeId, let path = session.tree.withReadLock({ session.tree.node(for: nodeId)?.fullPath }) {
+    func treemapView(_ view: TreemapNSView, didHoverNode nodeId: NodeID?, rect: TreemapRect?) {
+        if let nodeId, let path = session.tree.withReadLock({
+            session.tree.isValidUnlocked(nodeId) ? session.tree.fullPathUnlocked(of: nodeId) : nil
+        }) {
             statusLeftLabel.stringValue = path
         }
     }
 
-    func treemapView(_ view: TreemapNSView, didRequestZoomInto nodeId: UInt64) {
+    func treemapView(_ view: TreemapNSView, didRequestZoomInto nodeId: NodeID) {
         navigate(to: nodeId, zoomingIn: true)
     }
 
@@ -788,24 +920,24 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
     func treemapView(_ view: TreemapNSView, didRequestDetailDelta delta: Int) {
         detailLevel = max(0, min(10, detailLevel + delta))
         forceRelayout = true
-        recomputeAndRender()
+        scheduleLayout(force: true)
     }
 
-    func treemapView(_ view: TreemapNSView, didRequestTag color: TagColor, on nodeId: UInt64) {
+    func treemapView(_ view: TreemapNSView, didRequestTag color: TagColor, on nodeId: NodeID) {
         if color == .none {
             session.tree.setTag(.none, on: nodeId)
         } else {
             session.tree.toggleTag(color, on: nodeId)
         }
         forceRelayout = true
-        recomputeAndRender()
+        scheduleLayout(force: true)
     }
 
     func treemapViewDidRequestClearTags(_ view: TreemapNSView) {
         actionClearTagsInView()
     }
 
-    func treemapView(_ view: TreemapNSView, didRequestHideWithRedTag nodeId: UInt64) {
+    func treemapView(_ view: TreemapNSView, didRequestHideWithRedTag nodeId: NodeID) {
         session.tree.setTag(.red, on: nodeId)
         let current = filterField.stringValue.trimmingCharacters(in: .whitespaces)
         if !current.lowercased().contains("|:r") && !current.lowercased().contains("|:red") {
@@ -814,7 +946,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
             applyFilterText(updated)
         } else {
             forceRelayout = true
-            recomputeAndRender()
+            scheduleLayout(force: true)
         }
     }
 
@@ -825,7 +957,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
     func treemapViewDidModifyFilesystem(_ view: TreemapNSView) {
         session.scanner.refreshVolumeMetrics()
         forceRelayout = true
-        recomputeAndRender()
+        scheduleLayout(force: true)
     }
 
     func treemapViewIsFilterActive(_ view: TreemapNSView) -> Bool {
@@ -837,17 +969,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
     func runPendingCLIAutoExportsIfReady() {
         guard let job = pendingCLIAutoJobs else { return }
         pendingCLIAutoJobs = nil
-        let focusNode = session.tree.node(for: focusNodeId) ?? session.tree.root
+        let targetFocusId = session.tree.isValid(focusNodeId) ? focusNodeId : DiskTree.rootId
         let eval = session.tree.withReadLock {
-            FilterEngine.evaluate(filter: compiledFilter, root: focusNode, useDiskSize: ConfigStore.shared.config.useDiskSize)
+            FilterEngine.evaluate(filter: compiledFilter, tree: session.tree, root: targetFocusId, useDiskSize: ConfigStore.shared.config.useDiskSize)
         }
 
         for snapPath in job.saveSnapshotPaths {
-            try? SnapshotCodec.save(tree: session.tree, focusNode: focusNode, evaluation: eval, to: URL(fileURLWithPath: snapPath))
+            try? SnapshotCodec.save(tree: session.tree, focusNodeId: targetFocusId, evaluation: eval, to: URL(fileURLWithPath: snapPath))
         }
         for exp in job.exports {
             if let profile = ConfigStore.shared.config.exportProfiles.first(where: { $0.name == exp.profileName }) {
-                let text = ExportEngine.render(profile: profile, tree: session.tree, focusNode: focusNode, evaluation: eval)
+                let text = ExportEngine.render(profile: profile, tree: session.tree, focusNodeId: targetFocusId, evaluation: eval)
                 try? text.write(toFile: exp.outputPath, atomically: true, encoding: .utf8)
             }
         }
@@ -859,16 +991,24 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
     func windowDidChangeOcclusionState(_ notification: Notification) {
         guard let win = window else { return }
         isWindowOccluded = !win.occlusionState.contains(.visible)
-        if !isWindowOccluded {
-            forceRelayout = true
-            recomputeAndRender()
-        }
+        updatePauseState()
+    }
+
+    func windowDidMiniaturize(_ notification: Notification) {
+        isWindowMiniaturized = true
+        updatePauseState()
+    }
+
+    func windowDidDeminiaturize(_ notification: Notification) {
+        isWindowMiniaturized = false
+        updatePauseState()
     }
 
     func windowWillClose(_ notification: Notification) {
         refreshTimer?.invalidate()
         refreshTimer = nil
-        ScanSessionManager.shared.releaseSession(session)
+        treemapView.isPaused = true
+        ScanSessionManager.shared.releaseSession(session, viewerId: viewerId)
         (NSApp.delegate as? AppDelegate)?.mainWindowDidClose(self)
     }
 }

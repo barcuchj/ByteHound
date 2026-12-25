@@ -5,7 +5,7 @@ import ByteHoundCore
 /// SpaceSniffer-style Export Module supporting both ByteHound Snapshots (`.bhs`)
 /// and customizable text/CSV/script export profiles with live debounced preview.
 final class ExportWindowController: NSWindowController {
-    init(tree: DiskTree, focusNode: FileNode, evaluation: FilterEvaluation) {
+    init(tree: DiskTree, focusNodeId: NodeID, evaluation: FilterEvaluation) {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 720, height: 540),
             styleMask: [.titled, .closable, .resizable],
@@ -16,10 +16,15 @@ final class ExportWindowController: NSWindowController {
         window.minSize = NSSize(width: 600, height: 420)
         window.center()
 
+        let focusName = tree.withReadLock {
+            tree.isValidUnlocked(focusNodeId) ? tree.nameUnlocked(of: focusNodeId) : tree.rootDisplayName
+        }
+
         super.init(window: window)
         window.contentView = NSHostingView(rootView: ExportDialogView(
             tree: tree,
-            focusNode: focusNode,
+            focusNodeId: focusNodeId,
+            focusName: focusName,
             evaluation: evaluation,
             hostWindow: window
         ))
@@ -32,7 +37,8 @@ final class ExportWindowController: NSWindowController {
 
 private struct ExportDialogView: View {
     let tree: DiskTree
-    let focusNode: FileNode
+    let focusNodeId: NodeID
+    let focusName: String
     let evaluation: FilterEvaluation
     weak var hostWindow: NSWindow?
 
@@ -51,7 +57,6 @@ private struct ExportDialogView: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            // Top controls
             HStack(spacing: 10) {
                 Text(L10n.tr("export.profile"))
                 Picker("", selection: $selectedChoice) {
@@ -142,7 +147,6 @@ private struct ExportDialogView: View {
 
     private func designEditor(index: Int) -> some View {
         TabView {
-            // Global
             Form {
                 HStack {
                     TextField(L10n.tr("export.name"), text: $profiles[index].name)
@@ -186,17 +190,14 @@ private struct ExportDialogView: View {
             .compatibleGroupedForm()
             .tabItem { Text(L10n.tr("export.tab.global")) }
 
-            // Header
             TextEditor(text: $profiles[index].headerTemplate)
                 .font(.system(size: 11, design: .monospaced))
                 .tabItem { Text(L10n.tr("export.tab.header")) }
 
-            // Detail
             TextEditor(text: $profiles[index].detailTemplate)
                 .font(.system(size: 11, design: .monospaced))
                 .tabItem { Text(L10n.tr("export.tab.detail")) }
 
-            // Footer
             TextEditor(text: $profiles[index].footerTemplate)
                 .font(.system(size: 11, design: .monospaced))
                 .tabItem { Text(L10n.tr("export.tab.footer")) }
@@ -214,7 +215,7 @@ private struct ExportDialogView: View {
             let rendered = ExportEngine.render(
                 profile: profile,
                 tree: tree,
-                focusNode: focusNode,
+                focusNodeId: focusNodeId,
                 evaluation: evaluation,
                 maxItems: 60
             )
@@ -229,22 +230,22 @@ private struct ExportDialogView: View {
     private func runExport() {
         let panel = NSSavePanel()
         if selectedChoice == Self.snapshotChoiceId {
-            panel.nameFieldStringValue = "\(focusNode.name).\(SnapshotCodec.fileExtension)"
+            panel.nameFieldStringValue = "\(focusName).\(SnapshotCodec.fileExtension)"
         } else if let idx = selectedProfileIndex {
             let ext = profiles[idx].fileExtension
-            panel.nameFieldStringValue = "\(focusNode.name)_export.\(ext)"
+            panel.nameFieldStringValue = "\(focusName)_export.\(ext)"
         }
 
         let handler: (NSApplication.ModalResponse) -> Void = { resp in
             guard resp == .OK, let url = panel.url else { return }
             do {
                 if selectedChoice == Self.snapshotChoiceId {
-                    try SnapshotCodec.save(tree: tree, focusNode: focusNode, evaluation: evaluation, to: url)
+                    try SnapshotCodec.save(tree: tree, focusNodeId: focusNodeId, evaluation: evaluation, to: url)
                 } else if let idx = selectedProfileIndex {
                     let text = ExportEngine.render(
                         profile: profiles[idx],
                         tree: tree,
-                        focusNode: focusNode,
+                        focusNodeId: focusNodeId,
                         evaluation: evaluation
                     )
                     try text.write(to: url, atomically: true, encoding: .utf8)
