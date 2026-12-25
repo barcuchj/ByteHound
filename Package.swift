@@ -17,26 +17,17 @@ let package = Package(
             path: "Sources/ByteHoundCore",
             resources: [
                 .process("Localization/Resources")
-            ],
-            swiftSettings: [
-                .swiftLanguageMode(.v6)
             ]
         ),
         .executableTarget(
             name: "ByteHoundApp",
             dependencies: ["ByteHoundCore"],
-            path: "Sources/ByteHoundApp",
-            swiftSettings: [
-                .swiftLanguageMode(.v6)
-            ]
+            path: "Sources/ByteHoundApp"
         ),
         .testTarget(
             name: "ByteHoundCoreTests",
             dependencies: ["ByteHoundCore"],
-            path: "Tests/ByteHoundCoreTests",
-            swiftSettings: [
-                .swiftLanguageMode(.v6)
-            ]
+            path: "Tests/ByteHoundCoreTests"
         )
     ]
 )

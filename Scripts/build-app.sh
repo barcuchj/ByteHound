@@ -10,26 +10,27 @@ RES_DIR="$CONTENTS/Resources"
 
 echo "==> Building ByteHound Universal 2 (arm64 + x86_64, release)..."
 cd "$ROOT_DIR"
-swift build -c release --arch arm64 --arch x86_64
+rm -rf "$APP_BUNDLE" "$BUILD_DIR/slices"
+mkdir -p "$MACOS_DIR" "$RES_DIR" "$BUILD_DIR/slices"
 
-BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
-BIN_PATH="$BIN_DIR/ByteHound"
-CORE_BUNDLE="$BIN_DIR/ByteHound_ByteHoundCore.bundle"
+swift build -c release --arch arm64
+ARM_DIR="$(swift build -c release --arch arm64 --show-bin-path)"
+cp "$ARM_DIR/ByteHound" "$BUILD_DIR/slices/ByteHound-arm64"
+if [ -d "$ARM_DIR/ByteHound_ByteHoundCore.bundle" ]; then
+    cp -R "$ARM_DIR/ByteHound_ByteHoundCore.bundle" "$RES_DIR/"
+fi
 
-echo "==> Verifying Universal 2 architectures:"
-lipo -info "$BIN_PATH"
+swift build -c release --arch x86_64
+X86_DIR="$(swift build -c release --arch x86_64 --show-bin-path)"
+cp "$X86_DIR/ByteHound" "$BUILD_DIR/slices/ByteHound-x86_64"
 
 echo "==> Assembling $APP_BUNDLE..."
-rm -rf "$APP_BUNDLE"
-mkdir -p "$MACOS_DIR" "$RES_DIR"
-
-cp "$BIN_PATH" "$MACOS_DIR/ByteHound"
+lipo -create "$BUILD_DIR/slices/ByteHound-arm64" "$BUILD_DIR/slices/ByteHound-x86_64" -output "$MACOS_DIR/ByteHound"
 chmod +x "$MACOS_DIR/ByteHound"
+rm -rf "$BUILD_DIR/slices"
 
-# Copy SwiftPM localization resource bundle
-if [ -d "$CORE_BUNDLE" ]; then
-    cp -R "$CORE_BUNDLE" "$RES_DIR/"
-fi
+echo "==> Verifying Universal 2 architectures:"
+lipo -info "$MACOS_DIR/ByteHound"
 
 # Generate macOS .icns icon
 ICON_WORK="$BUILD_DIR/icon_work"
