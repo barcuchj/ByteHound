@@ -1,6 +1,6 @@
 # ByteHound
 
-**Find lost disk space the easy way — a native, open-source macOS treemap disk analyzer inspired by SpaceSniffer.**
+**Find lost disk space the easy way — a free, open-source macOS treemap disk analyzer inspired by SpaceSniffer, and a zero-bloat alternative to CleanMyMac Space Lens and DaisyDisk.**
 
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)](https://www.apple.com/macos/)
 [![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-Native-E8961E)](https://support.apple.com/en-us/116943)
@@ -9,7 +9,7 @@
 
 **Website & Interactive Preview:** [barcuchj.github.io/ByteHound](https://barcuchj.github.io/ByteHound/) &bull; **Latest Download (`.dmg`):** [GitHub Releases](https://github.com/barcuchj/ByteHound/releases/latest)
 
-ByteHound brings the fast, interactive, nested-treemap workflow of classic SpaceSniffer to modern macOS. Written from scratch in **Swift 6** and **CoreGraphics**, it scans APFS volumes at native speed via `getattrlistbulk`, never accidentally downloads cloud-only files from iCloud/OneDrive/Google Drive, and watches your filesystem live with `FSEvents`.
+ByteHound brings the fast, interactive, nested-treemap workflow of classic **SpaceSniffer** to modern macOS—positioned cleanly as a free, open-source alternative to **CleanMyMac Space Lens** and **DaisyDisk** with zero subscription, zero background daemon, and zero telemetry. Written from scratch in **Swift 6** and **CoreGraphics**, it scans APFS volumes at native speed via `getattrlistbulk`, never accidentally downloads cloud-only files from iCloud/OneDrive/Google Drive, and watches your filesystem live with `FSEvents`.
 
 ---
 

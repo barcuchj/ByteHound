@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>ByteHound — SpaceSniffer for macOS | Native Treemap Disk Analyzer</title>
-  <meta name="description" content="ByteHound is a free, open-source SpaceSniffer for macOS treemap disk analyzer and DaisyDisk alternative. Scan APFS & iCloud disk space safely on Apple Silicon without hydrating cloud files.">
-  <meta name="keywords" content="SpaceSniffer for macOS, macOS treemap disk analyzer, free DaisyDisk alternative, APFS iCloud disk space, ByteHound, Apple Silicon disk analyzer, SF_DATALESS, FSEvents">
+  <meta name="description" content="ByteHound is a free, open-source SpaceSniffer for macOS treemap disk analyzer and zero-bloat CleanMyMac Space Lens &amp; DaisyDisk alternative. Scan APFS &amp; iCloud disk space safely on Apple Silicon without subscriptions, background daemons, or cloud file hydration.">
+  <meta name="keywords" content="SpaceSniffer for macOS, CleanMyMac Space Lens alternative, free DaisyDisk alternative, macOS treemap disk analyzer, APFS iCloud disk space, ByteHound, Apple Silicon disk analyzer, SF_DATALESS, FSEvents">
   <meta name="author" content="ForgeCrawl Labs">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://barcuchj.github.io/ByteHound/">
@@ -16,7 +16,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="ByteHound">
   <meta property="og:title" content="ByteHound — SpaceSniffer for macOS | Native Treemap Disk Analyzer">
-  <meta property="og:description" content="Free, open-source macOS treemap disk analyzer and DaisyDisk alternative. Scan APFS & iCloud disk space safely on Apple Silicon with live FSEvents and single-line filters.">
+  <meta property="og:description" content="Free, open-source macOS treemap disk analyzer and CleanMyMac Space Lens &amp; DaisyDisk alternative. Scan APFS &amp; iCloud disk space safely on Apple Silicon with live FSEvents and single-line filters.">
   <meta property="og:url" content="https://barcuchj.github.io/ByteHound/">
   <meta property="og:image" content="https://barcuchj.github.io/ByteHound/og-image.png">
   <meta property="og:image:width" content="1200">
@@ -26,7 +26,7 @@
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="ByteHound — SpaceSniffer for macOS | Native Treemap Disk Analyzer">
-  <meta name="twitter:description" content="Free, open-source macOS treemap disk analyzer and DaisyDisk alternative. Cloud-safe APFS & iCloud scanning, live FSEvents, and built-in path safety hints.">
+  <meta name="twitter:description" content="Free, open-source macOS treemap disk analyzer and CleanMyMac Space Lens &amp; DaisyDisk alternative. Cloud-safe APFS &amp; iCloud scanning, live FSEvents, and built-in path safety hints.">
   <meta name="twitter:image" content="https://barcuchj.github.io/ByteHound/og-image.png">
   <meta name="twitter:image:alt" content="ByteHound native Apple Silicon macOS treemap disk space analyzer preview">
 
@@ -50,12 +50,60 @@
     "url": "https://barcuchj.github.io/ByteHound/",
     "downloadUrl": "https://github.com/barcuchj/ByteHound/releases/latest/download/ByteHound-1.0.0-arm64.dmg",
     "screenshot": "https://barcuchj.github.io/ByteHound/og-image.png",
-    "description": "Free, open-source SpaceSniffer for macOS treemap disk analyzer and DaisyDisk alternative. Native Apple Silicon Swift 6 scanner with cloud-safe APFS/iCloud SF_DATALESS handling, live FSEvents updates, and single-line filtering.",
+    "description": "Free, open-source SpaceSniffer for macOS treemap disk analyzer and CleanMyMac Space Lens & DaisyDisk alternative. Native Apple Silicon Swift 6 scanner with cloud-safe APFS/iCloud SF_DATALESS handling, live FSEvents updates, and single-line filtering.",
     "author": {
       "@type": "Organization",
       "name": "ForgeCrawl Labs",
       "url": "https://apify.com/forgecrawl?fpr=forgecrawl"
     }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Is ByteHound a free alternative to CleanMyMac Space Lens and DaisyDisk?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes, for disk space visualization and cleanup inspection. ByteHound replaces CleanMyMac Space Lens and DaisyDisk's storage mapping with a fast, interactive nested treemap, live FSEvents updates, and single-line filtering without subscriptions, background daemons, or telemetry. Unlike CleanMyMac, ByteHound focuses strictly on fast, read-only storage analysis rather than bundling antivirus, RAM cleaners, or system maintenance utilities."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Is ByteHound safe for my Apple Silicon Mac's SSD (TBW)?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. ByteHound performs 100% read-only scanning using kernel getattrlistbulk metadata calls, writing 0 bytes to your SSD during scans. It maintains no local index database, uses macOS's passive FSEvents stream for live updates, and reconstructs paths on demand to keep RAM usage low and avoid SSD swap thrashing."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Will ByteHound download my iCloud Drive, OneDrive, or Google Drive files?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. ByteHound inspects macOS SF_DATALESS flags directly from kernel metadata, so cloud-only placeholders from iCloud Drive, OneDrive, Google Drive, and Dropbox report 0 B on disk (and are tagged :attr:offline) without ever hydrating or downloading them."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How do I know if a mysterious folder like com.google.Chrome.code_sign_clone is safe to delete?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "ByteHound includes a built-in Path Safety Advisor that highlights common macOS space hogs in hover tooltips with green, yellow, and red safety guidance (including com.google.Chrome.code_sign_clone, Xcode DerivedData, Caches, and /private/var/folders). For any unfamiliar item, right-click and choose What Is This? Search Google… to run a privacy-sanitized lookup that strips your personal macOS username and random system hashes."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Why does macOS show a warning on first launch?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "ByteHound is a free, open-source project distributed without a paid $99/year Apple Developer ID certificate, so macOS Gatekeeper shows a standard one-time warning on first launch. Follow the 3-step First Launch guide: drag ByteHound.app to Applications, click Done on the initial alert, then open System Settings -> Privacy & Security and click Open Anyway once."
+        }
+      }
+    ]
   }
   </script>
   <style>
@@ -763,12 +811,13 @@
       border-collapse: separate;
       border-spacing: 0;
       text-align: left;
-      font-size: 0.91rem;
-      --label-1: "Feature";
+      font-size: 0.9rem;
+      --label-1: "Capability";
       --label-2: "ByteHound";
-      --label-3: "GrandPerspective";
-      --label-4: "DaisyDisk";
-      --label-5: "OmniDiskSweeper";
+      --label-3: "CleanMyMac (Space Lens)";
+      --label-4: "GrandPerspective";
+      --label-5: "DaisyDisk";
+      --label-6: "OmniDiskSweeper";
     }
 
     table.compare-table caption {
@@ -885,6 +934,12 @@
 
       table.compare-table td:nth-child(5)::before {
         content: var(--label-5) ": ";
+        font-weight: 600;
+        color: var(--text-secondary);
+      }
+
+      table.compare-table td:nth-child(6)::before {
+        content: var(--label-6) ": ";
         font-weight: 600;
         color: var(--text-secondary);
       }
@@ -1256,6 +1311,102 @@
       min-width: 225px;
     }
 
+    /* FAQ Accordion (per Modern Web Guidance accordion) */
+    .faq-list {
+      display: grid;
+      gap: 0.75rem;
+    }
+
+    .faq-item {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+
+    .faq-item summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 0.7rem;
+      padding: 1rem 1.25rem;
+      font-weight: 600;
+      font-size: 1.01rem;
+      line-height: 1.4;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+
+    .faq-item summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .faq-item summary::before {
+      content: "";
+      inline-size: 1.05em;
+      block-size: 1.05em;
+      flex-shrink: 0;
+      background-color: var(--accent);
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M3.5 6 8 10.5 12.5 6'/%3E%3C/svg%3E") no-repeat center / contain;
+      rotate: -90deg;
+    }
+
+    .faq-item[open] > summary::before {
+      rotate: 0deg;
+    }
+
+    .faq-item summary:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+      border-radius: var(--radius);
+    }
+
+    .faq-item::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      contain: layout;
+    }
+
+    .faq-item:not([open])::details-content {
+      block-size: 0;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .faq-item summary::before {
+        transition: rotate 0.2s ease;
+      }
+
+      .faq-item::details-content {
+        transition: block-size, content-visibility, display;
+        transition-duration: 0.26s;
+        transition-timing-function: ease-in-out;
+        transition-behavior: allow-discrete;
+      }
+    }
+
+    .faq-answer {
+      padding: 0 1.25rem 1.15rem 2.95rem;
+      color: var(--text-secondary);
+      font-size: 0.94rem;
+    }
+
+    .faq-answer p {
+      margin: 0;
+    }
+
+    .faq-answer p + p {
+      margin-top: 0.6rem;
+    }
+
+    @media (max-width: 560px) {
+      .faq-item summary {
+        padding: 0.9rem 1rem;
+      }
+
+      .faq-answer {
+        padding: 0 1rem 1rem 1rem;
+      }
+    }
+
     /* Footer */
     footer.site-footer {
       border-top: 1px solid var(--border);
@@ -1298,6 +1449,7 @@
         <a href="#compare">Compare</a>
         <a href="#filtering">Filtering</a>
         <a href="#install">Build &amp; CLI</a>
+        <a href="#faq">FAQ</a>
         <a href="#author">ForgeCrawl Labs</a>
         <a href="https://github.com/barcuchj/ByteHound">GitHub</a>
       </nav>
@@ -1316,7 +1468,7 @@
           <h1>Find lost disk space the easy way.</h1>
           <p class="hero-lead">
             <strong>ByteHound</strong> is SpaceSniffer for macOS—a free, open-source <strong>macOS treemap disk analyzer</strong>
-            and native <strong>DaisyDisk alternative</strong>. Inspect <strong>APFS &amp; iCloud disk space</strong> at kernel speed
+            and zero-bloat alternative to <strong>CleanMyMac Space Lens</strong> and <strong>DaisyDisk</strong>. Inspect <strong>APFS &amp; iCloud disk space</strong> at kernel speed
             without hydrating cloud files, watch live <code>FSEvents</code> changes flash on canvas, and slice gigabytes with one-line filters.
           </p>
 
@@ -1623,17 +1775,18 @@
     <section class="block" id="compare">
       <div class="container">
         <div class="section-head">
-          <h2>ByteHound vs. GrandPerspective vs. DaisyDisk vs. OmniDiskSweeper</h2>
-          <p>Looking for a free DaisyDisk alternative or true SpaceSniffer for macOS? Compare features side by side.</p>
+          <h2>ByteHound vs. CleanMyMac (Space Lens), DaisyDisk, GrandPerspective &amp; OmniDiskSweeper</h2>
+          <p>Looking for a free, zero-bloat CleanMyMac Space Lens or DaisyDisk alternative—or true SpaceSniffer for macOS? Compare features side by side.</p>
         </div>
 
         <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="compare-table-caption">
           <table class="compare-table">
-            <caption id="compare-table-caption">Comparison of macOS disk space analyzers: ByteHound, GrandPerspective, DaisyDisk, and OmniDiskSweeper</caption>
+            <caption id="compare-table-caption">Comparison of macOS disk space analyzers: ByteHound, CleanMyMac (Space Lens), GrandPerspective, DaisyDisk, and OmniDiskSweeper</caption>
             <thead>
               <tr>
                 <th scope="col">Capability</th>
                 <th scope="col" class="col-bh">ByteHound</th>
+                <th scope="col">CleanMyMac (Space Lens)</th>
                 <th scope="col">GrandPerspective</th>
                 <th scope="col">DaisyDisk</th>
                 <th scope="col">OmniDiskSweeper</th>
@@ -1643,20 +1796,23 @@
               <tr>
                 <th scope="row">Price</th>
                 <td class="col-bh"><span class="cmp-yes">Free (MIT)</span></td>
+                <td>~$40/yr sub (or $120)</td>
                 <td>Free (GPL) / $2.99 App Store</td>
                 <td>$10 ($9.99)</td>
                 <td>Free</td>
               </tr>
               <tr>
-                <th scope="row">Nested Labeled Treemap</th>
-                <td class="col-bh"><span class="cmp-yes">Yes</span> (nested boxes + labels)</td>
+                <th scope="row">Visualization</th>
+                <td class="col-bh"><span class="cmp-yes">Yes</span> (nested labeled treemap)</td>
+                <td class="cmp-no">Bubble map (not nested treemap)</td>
                 <td>Flat treemap (no nested labels)</td>
-                <td class="cmp-no">No (sunburst wheel)</td>
-                <td class="cmp-no">No (column list)</td>
+                <td class="cmp-no">Sunburst wheel (not treemap)</td>
+                <td class="cmp-no">Column list (no map)</td>
               </tr>
               <tr>
                 <th scope="row">Live <code>FSEvents</code> Updates</th>
                 <td class="col-bh"><span class="cmp-yes">Yes</span> (real-time blink &amp; resize)</td>
+                <td class="cmp-no">No live FSEvents treemap</td>
                 <td class="cmp-no">No (manual rescan)</td>
                 <td class="cmp-no">No (manual rescan)</td>
                 <td class="cmp-no">No (manual rescan)</td>
@@ -1664,20 +1820,31 @@
               <tr>
                 <th scope="row">Single-Line Filter Language</th>
                 <td class="col-bh"><span class="cmp-yes">Yes</span> (<code>;</code>, <code>|</code>, size, age, tags)</td>
+                <td class="cmp-no">No</td>
                 <td>Modal filter rules</td>
                 <td class="cmp-no">No</td>
                 <td class="cmp-no">No</td>
               </tr>
               <tr>
+                <th scope="row">Footprint, SSD Writes &amp; Telemetry</th>
+                <td class="col-bh"><span class="cmp-yes">1.1 MB</span> &bull; 0 telemetry &bull; 0 bytes written to SSD</td>
+                <td class="cmp-no">Closed-source bundle with background processes</td>
+                <td>Open-source &bull; standalone app</td>
+                <td>Closed-source &bull; standalone app</td>
+                <td>Freeware &bull; standalone app</td>
+              </tr>
+              <tr>
                 <th scope="row">Cloud-Safe (<code>SF_DATALESS</code> iCloud/OneDrive)</th>
                 <td class="col-bh"><span class="cmp-yes">Yes</span> (<code>getattrlistbulk</code> + <code>:attr:offline</code>)</td>
+                <td>Dataless-aware (no <code>:attr:offline</code> filter)</td>
                 <td>Physical / logical toggle</td>
                 <td>Yes (dataless aware)</td>
                 <td class="cmp-no">No (counts logical size)</td>
               </tr>
               <tr>
                 <th scope="row">Built-in Path Safety Advisor + Google Search</th>
-                <td class="col-bh"><span class="cmp-yes">Yes</span> (path hints + sanitized query)</td>
+                <td class="col-bh"><span class="cmp-yes">Yes</span> (🟢/🟡/🔴 hints + sanitized query)</td>
+                <td>Basic Space Lens hints (no sanitized Google lookup)</td>
                 <td class="cmp-no">No</td>
                 <td class="cmp-no">No</td>
                 <td class="cmp-no">No</td>
@@ -1685,6 +1852,7 @@
               <tr>
                 <th scope="row">Multi-Window Shared Cache</th>
                 <td class="col-bh"><span class="cmp-yes">Yes</span> (<code>⌘N</code> shares live tree)</td>
+                <td class="cmp-no">No (single-view Space Lens)</td>
                 <td class="cmp-no">No (separate scans)</td>
                 <td class="cmp-no">No (separate scans)</td>
                 <td class="cmp-no">No (separate scans)</td>
@@ -1692,6 +1860,7 @@
               <tr>
                 <th scope="row">Native Apple Silicon</th>
                 <td class="col-bh"><span class="cmp-yes">Yes</span> (Swift 6 arm64)</td>
+                <td>Yes (Universal)</td>
                 <td>Yes (Universal)</td>
                 <td>Yes (Universal)</td>
                 <td>Yes (Universal)</td>
@@ -1787,6 +1956,52 @@ ByteHound scan "/Users/$USER" \
 # Capture a portable .bhs snapshot
 ByteHound scan "/" save "/tmp/mac.bhs" autoclose</code></pre>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="faq" aria-labelledby="faq-heading">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="faq-heading">Frequently Asked Questions</h2>
+          <p>Quick answers on how ByteHound compares to CleanMyMac Space Lens and DaisyDisk, SSD safety, cloud files, and macOS first launch.</p>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary>Is ByteHound a free alternative to CleanMyMac Space Lens and DaisyDisk?</summary>
+            <div class="faq-answer">
+              <p>Yes, for disk space visualization and cleanup inspection. ByteHound replaces CleanMyMac Space Lens and DaisyDisk's storage mapping with a fast, interactive nested treemap, live <code>FSEvents</code> updates, and single-line filtering—with no subscriptions, background daemons, or telemetry. Unlike CleanMyMac, ByteHound does not bundle antivirus, RAM cleaners, or system maintenance suites; it focuses strictly on fast, read-only storage analysis.</p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>Is ByteHound safe for my Apple Silicon Mac's SSD (TBW)?</summary>
+            <div class="faq-answer">
+              <p>Yes. ByteHound uses 100% read-only <code>open(..., O_RDONLY)</code> and kernel <code>getattrlistbulk</code> metadata calls, writing <strong>0 bytes</strong> to your SSD during scans. It maintains no local index database, listens passively to macOS's existing <code>FSEvents</code> stream, and reconstructs paths on demand to keep RAM usage low and avoid SSD swap thrashing.</p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>Will ByteHound download my iCloud Drive, OneDrive, or Google Drive files?</summary>
+            <div class="faq-answer">
+              <p>No. ByteHound inspects macOS <code>SF_DATALESS</code> flags directly from kernel bulk attributes, so cloud-only placeholders from iCloud Drive, OneDrive, Google Drive, and Dropbox report <code>0 B</code> on disk (and are tagged <code>:attr:offline</code>) without ever hydrating or downloading them.</p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>How do I know if a mysterious folder like <code>com.google.Chrome.code_sign_clone</code> is safe to delete?</summary>
+            <div class="faq-answer">
+              <p>ByteHound includes a built-in macOS Known Path Safety Advisor that flags notorious space hogs in hover tooltips with 🟢/🟡/🔴 guidance (covering paths like <code>com.google.Chrome.code_sign_clone</code>, Xcode <code>DerivedData</code>, <code>Caches</code>, <code>/private/var/folders</code>, and iCloud containers). For anything unfamiliar, right-click and choose <strong>What Is This? Search Google…</strong>—ByteHound automatically strips your personal macOS username and random system hashes before opening the search.</p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>Why does macOS show a warning on first launch?</summary>
+            <div class="faq-answer">
+              <p>Because ByteHound is a free, open-source project distributed without a paid $99/yr Apple Developer ID certificate, macOS Gatekeeper shows a standard one-time prompt on first launch. Follow the 3-step <a href="#first-launch">First Launch guide</a> above (drag to Applications, click <strong>Done</strong>, then click <strong>Open Anyway</strong> in System Settings &rarr; Privacy &amp; Security) and macOS remembers your choice permanently.</p>
+            </div>
+          </details>
         </div>
       </div>
     </section>
