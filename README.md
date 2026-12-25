@@ -13,11 +13,11 @@ ByteHound brings the fast, interactive, nested-treemap workflow of classic **Spa
 
 ---
 
-## Screenshots
+## Live Walkthrough & Screenshots
 
-> *Placeholder: Replace the paths below with actual Retina screenshots of ByteHound (classic warm amber/tan + steel-blue treemap, File Classes view, and Filter + Export panels).*
+![ByteHound macOS Treemap Demo — File Classes, DynaZoom, Gray-Out Filter & Safety Advisor](docs/screenshots/bytehound-demo.gif)
 
-| Nested Treemap (Classic Palette) | File Classes & Live Filter |
+| Classic Nested Treemap + Path Safety Advisor | File Classes (`⌘T`) — Zoomed Folder Breakdown |
 | :---: | :---: |
 | ![ByteHound Classic Treemap](docs/screenshots/treemap-classic.png) | ![ByteHound File Classes](docs/screenshots/treemap-classes.png) |
 
