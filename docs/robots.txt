@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://barcuchj.github.io/ByteHound/sitemap.xml

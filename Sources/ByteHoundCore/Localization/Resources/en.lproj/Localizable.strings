@@ -1,0 +1,243 @@
+/* ByteHound English Localization */
+
+"app.name" = "ByteHound";
+"app.tagline" = "Find lost disk space the easy way";
+
+/* Languages */
+"lang.system" = "System Default";
+
+/* Menu Bar */
+"menu.file" = "File";
+"menu.file.new" = "New View…";
+"menu.file.open_snapshot" = "Open Snapshot…";
+"menu.file.export" = "Export to File…";
+"menu.file.save_snapshot" = "Save Snapshot…";
+"menu.file.close" = "Close Window";
+"menu.edit" = "Edit";
+"menu.edit.configure" = "Configure…";
+"menu.edit.focus_filter" = "Focus Filter";
+"menu.edit.clear_tags" = "Clear Tags in View";
+"menu.view" = "View";
+"menu.view.back" = "Back";
+"menu.view.forward" = "Forward";
+"menu.view.up" = "Go Up One Level";
+"menu.view.home" = "Go to Root";
+"menu.view.less_detail" = "Less Detail";
+"menu.view.more_detail" = "More Detail";
+"menu.view.file_classes" = "File Classes Colors";
+"menu.view.free_space" = "Show Free Space";
+"menu.view.unknown_space" = "Show Unknown Space";
+"menu.view.filter_grayout" = "Gray-Out Filtered Items";
+"menu.view.master_scan" = "Start / Stop Master Scan";
+"menu.view.sub_scan" = "Start / Stop Zoomed Sub-Scan";
+"menu.window" = "Window";
+"menu.window.log_console" = "Show Log Console";
+"menu.window.tile_horizontally" = "Tile Horizontally";
+"menu.window.tile_vertically" = "Tile Vertically";
+"menu.help" = "Help";
+"menu.help.filtering" = "Filtering Help";
+"menu.help.tagging" = "Tagging Help";
+"menu.help.cli" = "Command Line Help";
+"menu.help.about" = "About ByteHound";
+
+/* Toolbar Tooltips */
+"toolbar.new" = "Add a new scan view (⌘N)";
+"toolbar.back" = "Go back (⌫)";
+"toolbar.forward" = "Go forward (⇧⌫)";
+"toolbar.up" = "Go up one level (⌘↑)";
+"toolbar.home" = "Jump to root (⌘⇧↑)";
+"toolbar.scan" = "Start / stop master scan";
+"toolbar.subscan" = "Start / stop parallel zoomed sub-scan";
+"toolbar.less_detail" = "Less detail (⌘-)";
+"toolbar.more_detail" = "More detail (⌘+)";
+"toolbar.file_classes" = "Toggle File Classes colors (⌘T)";
+"toolbar.free_space" = "Show / hide free space (⌘F)";
+"toolbar.unknown_space" = "Show / hide unknown / unscanned space (⌘U)";
+"toolbar.grayout" = "Toggle gray-out mode for filtered items";
+"toolbar.filter.placeholder" = "Filter (e.g. *.mp4; >100mb; <7days; |\\node_modules; :red)";
+"toolbar.filter.button" = "Filter";
+"toolbar.filter.clear" = "Clear filter";
+
+/* Status Bar */
+"status.ready" = "Ready";
+"status.scanning" = "Scanning… (%d items, %@)";
+"status.subscanning" = "Sub-scanning %@…";
+"status.scan_complete" = "Scan complete — %d files, %d folders (%@)";
+"status.scan_stopped" = "Scan stopped — %d files, %d folders (%@)";
+"status.snapshot_loaded" = "Snapshot: %@ — %d files, %d folders (%@)";
+"status.filtering" = "Filtering…";
+"status.filter_active" = "Filter active (%@ visible of %@)";
+"status.filter_error" = "Filter error: %@";
+"status.live_watching" = "Live";
+"status.xattr_active" = "xattr ON";
+"status.free_space" = "Free Space";
+"status.unknown_space" = "Unknown / Unscanned Space";
+"status.snapshot_frame" = "Snapshot: %@";
+"status.viewable_percent" = "%.1f%% of root";
+
+/* Start Dialog */
+"start.title" = "Choose Your Space";
+"start.tab.drives" = "Drives or Paths";
+"start.tab.snapshots" = "Snapshots";
+"start.drives.hint" = "Double-click a volume, enter path(s) separated by ';', or drag & drop folders here:";
+"start.path.label" = "Path:";
+"start.path.browse" = "Browse…";
+"start.start_button" = "Start";
+"start.cancel_button" = "Cancel";
+"start.snapshot.hint" = "Select or drag & drop a ByteHound snapshot file (.bhs):";
+"start.snapshot.browse" = "Choose File…";
+"start.path.invalid" = "Path does not exist: %@";
+"start.volume.free" = "%@ free of %@";
+
+/* Context Menu */
+"ctx.zoom_in" = "Zoom Into Folder";
+"ctx.open" = "Open";
+"ctx.reveal_finder" = "Reveal in Finder";
+"ctx.quick_look" = "Quick Look";
+"ctx.open_terminal" = "Open in Terminal";
+"ctx.copy_path" = "Copy Full Path";
+"ctx.search_google" = "What Is This? Search Google…";
+"ctx.tag" = "Tag";
+"ctx.tag.red" = "Red Tag (1)";
+"ctx.tag.yellow" = "Yellow Tag (2)";
+"ctx.tag.green" = "Green Tag (3)";
+"ctx.tag.blue" = "Blue Tag (4)";
+"ctx.tag.none" = "Clear Tag";
+"ctx.hide_with_red" = "Hide Temporarily (Tag Red + |:red)";
+"ctx.move_to_trash" = "Move to Trash";
+"ctx.delete_permanently" = "Delete Permanently…";
+"ctx.filtered_delete_warning.title" = "Warning: Filter Is Active";
+"ctx.filtered_delete_warning.message" = "A filter is currently active on this view. Deleting folder \"%@\" will delete ALL its contents on disk — not just the visible filtered files! Continue?";
+"ctx.delete_confirm.title" = "Delete Permanently?";
+"ctx.delete_confirm.message" = "Are you sure you want to permanently delete \"%@\"? This cannot be undone.";
+"ctx.delete_confirm.delete" = "Delete";
+
+/* Tooltip */
+"tooltip.disk_size" = "On disk: %@";
+"tooltip.logical_size" = "Logical: %@";
+"tooltip.items" = "Direct items: %d (%d folders, %d files)";
+"tooltip.created" = "Created: %@";
+"tooltip.modified" = "Modified: %@";
+"tooltip.accessed" = "Accessed: %@";
+"tooltip.icloud" = "iCloud (cloud-only / dataless)";
+"tooltip.xattr" = "Has extended attributes / resource fork";
+"tooltip.tag" = "Tag: %@";
+
+/* Known Path Advisor */
+"advisor.chrome_codesign" = "Chrome temporary APFS code-signing clones — usually safe to delete after quitting Chrome (or restarting Mac).";
+"advisor.xcode_deriveddata" = "Xcode build caches — safe to delete; Xcode rebuilds them automatically when needed.";
+"advisor.coresimulator" = "iOS/macOS Simulator runtimes & caches — safe to clean unused devices via Xcode or xcrun simctl.";
+"advisor.xcode_devicesupport" = "Xcode debug symbols for older iOS devices — safe to remove for iOS versions you no longer test.";
+"advisor.node_modules" = "JavaScript dependencies — safe to remove for inactive projects (restorable via npm/pnpm install).";
+"advisor.caches" = "Application cache folder — generally safe to clear when the corresponding app is closed.";
+"advisor.var_folders" = "macOS per-user temporary & cache files — normally cleaned on restart; close apps before deleting.";
+"advisor.docker" = "Docker virtual disk image — review inside Docker Desktop (docker system prune) before deleting.";
+"advisor.ios_backup" = "Local iPhone/iPad backups — review carefully before deleting so you don't lose device backups.";
+"advisor.cloud_storage" = "Cloud Drive folder (iCloud/OneDrive/GDrive) — deleting here can delete files in the cloud!";
+"advisor.trash" = "Trash folder — safe to empty once you no longer need these files.";
+"advisor.system" = "Protected macOS system directory — do not delete manually.";
+"advisor.app_support" = "Application data & settings — review which app owns it before deleting.";
+
+/* Tags */
+"tag.red" = "Red";
+"tag.yellow" = "Yellow";
+"tag.green" = "Green";
+"tag.blue" = "Blue";
+
+/* Age formatting */
+"age.years_months" = "%d yr %d mo";
+"age.years" = "%d yr";
+"age.months_days" = "%d mo %d d";
+"age.months" = "%d mo";
+"age.days" = "%d d";
+"age.hours" = "%d hr";
+"age.minutes" = "%d min";
+"age.seconds" = "%d s";
+
+/* Configuration Window */
+"config.title" = "Configure ByteHound";
+"config.tab.geometry" = "Geometry";
+"config.tab.animation" = "Animation";
+"config.tab.behavior" = "Behavior";
+"config.tab.look" = "Look";
+"config.tab.styles" = "Styles";
+"config.geometry.font_size" = "Element font size:";
+"config.geometry.min_size" = "Minimum element size (px):";
+"config.geometry.proportions" = "Element proportions (aspect):";
+"config.geometry.initial_detail" = "Initial detail level:";
+"config.geometry.show_free" = "Show Free Space on new views";
+"config.geometry.show_unknown" = "Show Unknown Space on new views";
+"config.geometry.sort_items" = "Sort items by size (largest top-left)";
+"config.geometry.use_disk_size" = "Measure by allocated disk size (recommended for APFS/iCloud)";
+"config.animation.zoom_duration" = "Zoom animation duration (ms):";
+"config.animation.dynazoom" = "DynaZoom (animate layout while zooming)";
+"config.animation.smoothness" = "Scan animation smoothness (FPS):";
+"config.animation.dynasmooth" = "DynaSmooth (boost scan speed when idle)";
+"config.animation.flashing" = "Flash elements on scan / filesystem changes";
+"config.behavior.xattr" = "Scan Extended Attributes / Resource Forks (slower)";
+"config.behavior.fsevents" = "Live file system changes detection (FSEvents)";
+"config.behavior.flash_hidden" = "Bounce dock icon when scan completes in background";
+"config.behavior.tooltip_keep" = "Keep tooltip open while moving between elements";
+"config.behavior.tooltip_dates" = "Show file dates and times in tooltip";
+"config.behavior.tooltip_age" = "Show file age in tooltip";
+"config.behavior.popup_log" = "Popup Log Console on scan warnings";
+"config.behavior.log_warnings" = "Log unreadable files / permission warnings";
+"config.behavior.language" = "Interface language:";
+"config.behavior.language_hint" = "New windows and menus update immediately.";
+"config.look.level_contrast" = "Level contrast (depth shading):";
+"config.look.border_contrast" = "Border contrast:";
+"config.look.halo_levels" = "Highlight halo levels:";
+"config.look.mouse_hover" = "Highlight element on mouse hover";
+"config.look.drop_shadow" = "Drop shadow on selected element";
+"config.look.mouse_trail" = "Mouse hover fade trail";
+"config.look.filter_grayout" = "Default to gray-out mode for filtered items";
+"config.styles.default_style" = "Default visualization style:";
+"config.styles.flat" = "Flat Colors (Classic)";
+"config.styles.classes" = "File Classes";
+"config.styles.color.drive" = "Root / Drive";
+"config.styles.color.folder" = "Folder";
+"config.styles.color.file" = "File";
+"config.styles.color.free" = "Free Space";
+"config.styles.color.unknown" = "Unknown Space";
+"config.styles.classes.add" = "Add Class";
+"config.styles.classes.remove" = "Remove";
+"config.styles.classes.reset" = "Reset Defaults";
+"config.reset_all" = "Reset to Defaults";
+"config.close" = "Done";
+
+/* Export Window */
+"export.title" = "Export View";
+"export.profile" = "Export profile:";
+"export.customize" = "Customize Templates";
+"export.export_button" = "Export…";
+"export.preview" = "Live Preview (first items):";
+"export.snapshot_desc" = "Saves the complete scanned tree (including sizes, dates, attributes, tags, and free/unknown space) as a reloadable ByteHound Snapshot (.bhs) file.";
+"export.tab.global" = "Global";
+"export.tab.header" = "Header";
+"export.tab.detail" = "Detail";
+"export.tab.footer" = "Footer";
+"export.name" = "Profile name:";
+"export.extension" = "File extension:";
+"export.block_sort" = "Block sorting:";
+"export.fine_sort" = "Fine sorting:";
+"export.descending" = "Descending";
+"export.new_profile" = "New Profile";
+"export.delete_profile" = "Delete";
+"export.success" = "Exported successfully to %@";
+
+/* Log Console */
+"log.title" = "Log Console";
+"log.clear" = "Clear";
+"log.suppress" = "Stop auto-popup";
+"log.fda_banner" = "Some protected macOS folders could not be read. Grant Full Disk Access to scan your entire Mac.";
+"log.fda_button" = "Open Full Disk Access Settings…";
+"log.empty" = "No scan warnings or events recorded.";
+
+/* Help Windows */
+"help.filtering.title" = "Filtering Help";
+"help.tagging.title" = "Tagging Help";
+"help.cli.title" = "Command Line Help";
+"help.about.title" = "About ByteHound";
+"help.filtering.body" = "Combine multiple rules with ';' (semicolon).\nPrepend '|' (pipe) to exclude matching items.\n\nFILE MASKS:\n  *.jpg;*.png            Show only JPG and PNG files\n  |*.tmp                 Exclude TMP files\n\nFOLDER MASKS (matching folders shown in BOLD):\n  \\node_modules          Show files inside any node_modules folder\n  |\\Library              Exclude everything under Library folders\n  /Caches                Slash '/' also works as a folder mask alias\n\nSIZE (defaults to allocated disk size; supports fuzzy prefixes):\n  >100mb                 Files larger than 100 MB on disk\n  logicalsize>1gb        Files with logical size > 1 GB\n  disksize<50kb          Files smaller than 50 KB on disk\n\nAGE (defaults to modify date):\n  >1year                 Not modified in the last year\n  <7days                 Modified within the last 7 days\n  create>6months         Created more than 6 months ago\n  access>30days          Not accessed in 30 days\n\nTAGS:\n  :red  (or :r, :1)      Red tagged items\n  :all  (or :a)          All tagged items\n  |:red                  Exclude red tagged items\n  :tag:red+green-blue    Red or green, excluding blue\n\nATTRIBUTES (macOS / APFS):\n  :attr:hidden           Hidden files\n  :attr:offline          iCloud cloud-only (dataless) files\n  :attr:xattr            Files with extended attributes / resource forks\n  :attr:compressed       Compressed files\n  :attr:locked           Locked / read-only files\n  :attr:symlink          Symbolic links\n\nFILE CLASSES:\n  :class:Video           Match all extensions in the Video file class\n  |:class:Archives       Exclude archive files";
+"help.tagging.body" = "Temporary in-memory tags help you bookmark or hide items while exploring:\n\n• Hover over any file or folder (or select it) and press:\n    1 or ⌃1   →  Toggle Red tag\n    2 or ⌃2   →  Toggle Yellow tag\n    3 or ⌃3   →  Toggle Green tag\n    4 or ⌃4   →  Toggle Blue tag\n    0 or ⌃0   →  Clear all tags inside the currently zoomed view\n\n• Tags are inherited by children when filtering (only the element's own tag marker is drawn to avoid clutter).\n\nTIP — Temporarily hide huge files in the way:\n  1. Type  |:red  in the Filter box and press Enter.\n  2. Hover over any huge file/folder and press 1 (or ⌃1).\n  3. It disappears immediately without being deleted!\n\nTIP — Shopping Cart workflow:\n  1. Open two views on the same disk (⌘N).\n  2. Set filter  |:green  on View 1 and  :green  on View 2.\n  3. Tag files green (3) in View 1 — they move into View 2 for review or export.";
+"help.cli.body" = "ByteHound Command Line Parameters:\n\n  ByteHound help\n  ByteHound scan \"<path1>;<path2>\" [filter \"<expr>\"] [save \"<out.bhs>\"] [export \"<profile>\" \"<out>\"] [autoclose]\n  ByteHound load \"<snapshot.bhs>\" [filter \"<expr>\"] [export \"<profile>\" \"<out>\"] [autoclose]\n\nExamples:\n  ByteHound scan \"/Users/me\"\n  ByteHound scan \"/Users/me\" filter \"*.mp4;>100mb\"\n  ByteHound scan \"/Users/me\" filter \">1year\" export \"CSV\" \"/tmp/old.csv\" autoclose\n  ByteHound scan \"/\" save \"/tmp/mac.bhs\" autoclose";

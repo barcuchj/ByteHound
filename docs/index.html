@@ -1,0 +1,2386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>ByteHound — SpaceSniffer for macOS | Native Treemap Disk Analyzer</title>
+  <meta name="description" content="ByteHound is a free, open-source SpaceSniffer for macOS treemap disk analyzer and DaisyDisk alternative. Scan APFS & iCloud disk space safely on Apple Silicon without hydrating cloud files.">
+  <meta name="keywords" content="SpaceSniffer for macOS, macOS treemap disk analyzer, free DaisyDisk alternative, APFS iCloud disk space, ByteHound, Apple Silicon disk analyzer, SF_DATALESS, FSEvents">
+  <meta name="author" content="ForgeCrawl Labs">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://barcuchj.github.io/ByteHound/">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+
+  <!-- OpenGraph -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ByteHound">
+  <meta property="og:title" content="ByteHound — SpaceSniffer for macOS | Native Treemap Disk Analyzer">
+  <meta property="og:description" content="Free, open-source macOS treemap disk analyzer and DaisyDisk alternative. Scan APFS & iCloud disk space safely on Apple Silicon with live FSEvents and single-line filters.">
+  <meta property="og:url" content="https://barcuchj.github.io/ByteHound/">
+  <meta property="og:image" content="https://barcuchj.github.io/ByteHound/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="ByteHound native Apple Silicon macOS treemap disk space analyzer preview">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="ByteHound — SpaceSniffer for macOS | Native Treemap Disk Analyzer">
+  <meta name="twitter:description" content="Free, open-source macOS treemap disk analyzer and DaisyDisk alternative. Cloud-safe APFS & iCloud scanning, live FSEvents, and built-in path safety hints.">
+  <meta name="twitter:image" content="https://barcuchj.github.io/ByteHound/og-image.png">
+  <meta name="twitter:image:alt" content="ByteHound native Apple Silicon macOS treemap disk space analyzer preview">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "ByteHound",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "macOS 14.0+",
+    "processorRequirements": "Apple Silicon (arm64)",
+    "softwareVersion": "1.0.0",
+    "fileSize": "1.1 MB",
+    "license": "https://opensource.org/licenses/MIT",
+    "isAccessibleForFree": true,
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    },
+    "url": "https://barcuchj.github.io/ByteHound/",
+    "downloadUrl": "https://github.com/barcuchj/ByteHound/releases/latest/download/ByteHound-1.0.0-arm64.dmg",
+    "screenshot": "https://barcuchj.github.io/ByteHound/og-image.png",
+    "description": "Free, open-source SpaceSniffer for macOS treemap disk analyzer and DaisyDisk alternative. Native Apple Silicon Swift 6 scanner with cloud-safe APFS/iCloud SF_DATALESS handling, live FSEvents updates, and single-line filtering.",
+    "author": {
+      "@type": "Organization",
+      "name": "ForgeCrawl Labs",
+      "url": "https://apify.com/forgecrawl?fpr=forgecrawl"
+    }
+  }
+  </script>
+  <style>
+    :root {
+      color-scheme: light dark;
+
+      /* ByteHound signature treemap palette */
+      --bh-amber: #E8961E;
+      --bh-amber-deep: #B56E0C;
+      --bh-tan: #DFB889;
+      --bh-tan-deep: #B98E5C;
+      --bh-blue: #7CB3E6;
+      --bh-blue-deep: #4A83B8;
+      --bh-green: #4E8B52;
+
+      /* Light mode tokens */
+      --bg-page-light: #FAF6F0;
+      --bg-surface-light: #FFFFFF;
+      --bg-subtle-light: #F2EAE0;
+      --bg-code-light: #EFE6D9;
+      --text-primary-light: #1A1612;
+      --text-secondary-light: #574D42;
+      --border-light: #DED2C2;
+      --accent-light: #B86908;
+      --accent-contrast-light: #FFFFFF;
+      --blue-link-light: #1F5B94;
+
+      /* Dark mode tokens */
+      --bg-page-dark: #141210;
+      --bg-surface-dark: #1E1A16;
+      --bg-subtle-dark: #27221C;
+      --bg-code-dark: #2D261F;
+      --text-primary-dark: #F5EFE7;
+      --text-secondary-dark: #C4B7A6;
+      --border-dark: #3D352C;
+      --accent-dark: #F0A336;
+      --accent-contrast-dark: #1A1308;
+      --blue-link-dark: #7CB3E6;
+
+      /* Resolved adaptive tokens (fallback first, then light-dark()) */
+      --bg-page: var(--bg-page-light);
+      --bg-surface: var(--bg-surface-light);
+      --bg-subtle: var(--bg-subtle-light);
+      --bg-code: var(--bg-code-light);
+      --text-primary: var(--text-primary-light);
+      --text-secondary: var(--text-secondary-light);
+      --border: var(--border-light);
+      --accent: var(--accent-light);
+      --accent-contrast: var(--accent-contrast-light);
+      --blue-link: var(--blue-link-light);
+      --shadow: 0 12px 32px rgba(26, 22, 18, 0.08);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+      --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+      accent-color: var(--accent);
+      scrollbar-color: var(--border) var(--bg-page);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-page: var(--bg-page-dark);
+        --bg-surface: var(--bg-surface-dark);
+        --bg-subtle: var(--bg-subtle-dark);
+        --bg-code: var(--bg-code-dark);
+        --text-primary: var(--text-primary-dark);
+        --text-secondary: var(--text-secondary-dark);
+        --border: var(--border-dark);
+        --accent: var(--accent-dark);
+        --accent-contrast: var(--accent-contrast-dark);
+        --blue-link: var(--blue-link-dark);
+        --shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg-page: light-dark(var(--bg-page-light), var(--bg-page-dark));
+        --bg-surface: light-dark(var(--bg-surface-light), var(--bg-surface-dark));
+        --bg-subtle: light-dark(var(--bg-subtle-light), var(--bg-subtle-dark));
+        --bg-code: light-dark(var(--bg-code-light), var(--bg-code-dark));
+        --text-primary: light-dark(var(--text-primary-light), var(--text-primary-dark));
+        --text-secondary: light-dark(var(--text-secondary-light), var(--text-secondary-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --accent-contrast: light-dark(var(--accent-contrast-light), var(--accent-contrast-dark));
+        --blue-link: light-dark(var(--blue-link-light), var(--blue-link-dark));
+      }
+    }
+
+    @media (forced-colors: active) {
+      :root {
+        --bg-page: Canvas;
+        --bg-surface: Canvas;
+        --bg-subtle: Canvas;
+        --bg-code: Canvas;
+        --text-primary: CanvasText;
+        --text-secondary: CanvasText;
+        --border: CanvasText;
+        --accent: LinkText;
+        --accent-contrast: Canvas;
+        --blue-link: LinkText;
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: 1rem;
+      line-height: 1.6;
+      color: var(--text-primary);
+      background: var(--bg-page);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: var(--blue-link);
+      text-decoration-thickness: 1.5px;
+      text-underline-offset: 3px;
+    }
+
+    a:focus-visible,
+    button:focus-visible,
+    [tabindex]:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    code, pre {
+      font-family: var(--font-mono);
+      font-size: 0.875em;
+    }
+
+    code {
+      background: var(--bg-code);
+      padding: 0.15em 0.42em;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+    }
+
+    .container {
+      width: min(1120px, 100% - 2rem);
+      margin-inline: auto;
+    }
+
+    /* Header / Nav */
+    header.site-header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: color-mix(in oklab, var(--bg-page) 88%, transparent);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      min-height: 64px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.65rem;
+      text-decoration: none;
+      color: var(--text-primary);
+      font-weight: 700;
+      font-size: 1.15rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    nav.nav-links {
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+      flex-wrap: wrap;
+    }
+
+    nav.nav-links a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-weight: 500;
+      font-size: 0.94rem;
+    }
+
+    nav.nav-links a:hover {
+      color: var(--text-primary);
+    }
+
+    /* Hero */
+    .hero {
+      padding-block: clamp(2.5rem, 6vw, 4.5rem) 2.5rem;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 2.25rem;
+      align-items: center;
+    }
+
+    @media (min-width: 920px) {
+      .hero-grid {
+        grid-template-columns: 1.05fr 1.15fr;
+        gap: 2.75rem;
+      }
+    }
+
+    .eyebrow-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+    }
+
+    .badge-amber {
+      background: color-mix(in oklab, var(--bh-amber) 18%, var(--bg-surface));
+      color: var(--text-primary);
+      border-color: color-mix(in oklab, var(--bh-amber) 50%, var(--border));
+    }
+
+    h1 {
+      margin: 0 0 0.85rem;
+      font-size: clamp(2.1rem, 4.4vw, 3.25rem);
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+    }
+
+    .hero-lead {
+      margin: 0 0 1.5rem;
+      font-size: 1.1rem;
+      color: var(--text-secondary);
+      max-width: 54ch;
+    }
+
+    .cta-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      min-height: 44px;
+      padding: 0.65rem 1.15rem;
+      border-radius: var(--radius-sm);
+      font-weight: 600;
+      font-size: 0.95rem;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: transform 0.12s ease, background-color 0.15s ease;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-contrast);
+      border-color: transparent;
+    }
+
+    .btn-primary:hover {
+      filter: brightness(1.06);
+    }
+
+    .btn-secondary {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg-subtle);
+    }
+
+    .download-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.85rem 1.4rem;
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      align-items: center;
+    }
+
+    /* Interactive Treemap Mock Window */
+    .treemap-window {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .window-titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.6rem 0.9rem;
+      background: var(--bg-subtle);
+      border-bottom: 1px solid var(--border);
+      font-size: 0.82rem;
+    }
+
+    .traffic-lights {
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .traffic-lights span {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      display: inline-block;
+      border: 1px solid rgba(0, 0, 0, 0.18);
+    }
+
+    .tl-red { background: #FF5F56; }
+    .tl-yellow { background: #FFBD2E; }
+    .tl-green { background: #27C93F; }
+
+    .window-title {
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .window-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      align-items: center;
+      padding: 0.55rem 0.75rem;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tool-btn {
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 0.3rem 0.55rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+
+    .tool-btn[aria-pressed="true"] {
+      background: color-mix(in oklab, var(--bh-amber) 24%, var(--bg-surface));
+      border-color: var(--accent);
+    }
+
+    .filter-pill-input {
+      flex: 1 1 160px;
+      min-width: 140px;
+      padding: 0.32rem 0.55rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-page);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+    }
+
+    .treemap-stage {
+      position: relative;
+      display: grid;
+      grid-template-columns: 10px 1fr;
+      gap: 4px;
+      padding: 6px;
+      background: #231F1A;
+      min-height: 310px;
+    }
+
+    .viewable-bar {
+      border-radius: 3px;
+      background: #3A342C;
+      position: relative;
+      overflow: hidden;
+      border: 1px solid #4A4238;
+    }
+
+    .viewable-fill {
+      position: absolute;
+      inset-inline: 0;
+      bottom: 0;
+      background: linear-gradient(180deg, var(--bh-amber), var(--bh-amber-deep));
+      transition: height 0.25s ease;
+    }
+
+    .treemap-svg {
+      width: 100%;
+      height: 300px;
+      display: block;
+      user-select: none;
+    }
+
+    .tm-tile {
+      cursor: pointer;
+      transition: opacity 0.18s ease, filter 0.15s ease;
+    }
+
+    .tm-tile:hover rect.tm-box {
+      filter: brightness(1.09);
+      stroke: #FFFFFF;
+      stroke-width: 1.5;
+    }
+
+    .tm-tile.is-grayed {
+      opacity: 0.26;
+      filter: grayscale(0.85);
+    }
+
+    .tm-tile.is-hidden {
+      opacity: 0.06;
+    }
+
+    .tm-tooltip {
+      position: absolute;
+      z-index: 5;
+      max-width: min(320px, calc(100% - 24px));
+      padding: 0.5rem 0.7rem;
+      border-radius: 8px;
+      background: rgba(24, 20, 16, 0.95);
+      color: #F5EFE7;
+      border: 1px solid #5C4E3F;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      font-size: 0.77rem;
+      line-height: 1.4;
+      pointer-events: none;
+    }
+
+    .tm-tooltip[hidden] {
+      display: none;
+    }
+
+    .tm-tooltip-title {
+      font-weight: 700;
+      color: #FFFFFF;
+      margin-bottom: 0.15rem;
+      word-break: break-word;
+    }
+
+    .tm-tooltip-meta {
+      color: #D4C8B8;
+    }
+
+    .tm-tooltip-advice {
+      margin-top: 0.3rem;
+      padding-top: 0.3rem;
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      color: #9EE2A4;
+      font-weight: 500;
+    }
+
+    .tm-tooltip-advice.is-review {
+      color: #F9D87A;
+    }
+
+    .window-statusbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.45rem 0.75rem;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      background: var(--bg-subtle);
+      border-top: 1px solid var(--border);
+    }
+
+    .filter-presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      padding: 0.55rem 0.75rem;
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border);
+      align-items: center;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .preset-chip {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      padding: 0.2rem 0.5rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+
+    .preset-chip[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--accent-contrast);
+      border-color: transparent;
+    }
+
+    /* Sections */
+    section.block {
+      padding-block: clamp(2.5rem, 5vw, 4rem);
+      border-top: 1px solid var(--border);
+    }
+
+    .section-head {
+      max-width: 64ch;
+      margin-bottom: 2rem;
+    }
+
+    .section-head h2 {
+      margin: 0 0 0.5rem;
+      font-size: clamp(1.55rem, 3vw, 2.1rem);
+      letter-spacing: -0.025em;
+    }
+
+    .section-head p {
+      margin: 0;
+      color: var(--text-secondary);
+    }
+
+    /* Feature Grid */
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1.15rem;
+    }
+
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.25rem;
+    }
+
+    .card-tag {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+      margin-bottom: 0.4rem;
+    }
+
+    .card h3 {
+      margin: 0 0 0.45rem;
+      font-size: 1.08rem;
+      letter-spacing: -0.01em;
+    }
+
+    .card p {
+      margin: 0;
+      font-size: 0.94rem;
+      color: var(--text-secondary);
+    }
+
+    /* Responsive Filter Table (per Modern Web Guidance) */
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      container-type: inline-size;
+    }
+
+    table.filter-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      text-align: left;
+      font-size: 0.92rem;
+    }
+
+    table.filter-table caption {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    table.filter-table thead th {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 1;
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+      font-weight: 700;
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    table.filter-table tbody th,
+    table.filter-table tbody td {
+      padding: 0.7rem 1rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    table.filter-table tbody tr:last-child th,
+    table.filter-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    table.filter-table tbody th {
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    @container (width < 600px) {
+      table.filter-table,
+      table.filter-table thead,
+      table.filter-table tbody,
+      table.filter-table tr,
+      table.filter-table th,
+      table.filter-table td {
+        display: block;
+      }
+
+      table.filter-table thead {
+        display: none;
+      }
+
+      table.filter-table tbody tr {
+        border-bottom: 1px solid var(--border);
+        padding: 0.5rem 0;
+      }
+
+      table.filter-table tbody th {
+        background: var(--bg-subtle);
+        border-bottom: 1px solid var(--border);
+        white-space: normal;
+      }
+
+      table.filter-table tbody td {
+        border-bottom: none;
+        padding-block: 0.35rem;
+      }
+
+      table.filter-table td:nth-child(2)::before {
+        content: "Example: ";
+        font-weight: 600;
+        color: var(--text-secondary);
+      }
+
+      table.filter-table td:nth-child(3)::before {
+        content: "Behavior: ";
+        font-weight: 600;
+        color: var(--text-secondary);
+      }
+    }
+
+    /* Comparison Table (per Modern Web Guidance responsive-table) */
+    table.compare-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      text-align: left;
+      font-size: 0.91rem;
+      --label-1: "Feature";
+      --label-2: "ByteHound";
+      --label-3: "GrandPerspective";
+      --label-4: "DaisyDisk";
+      --label-5: "OmniDiskSweeper";
+    }
+
+    table.compare-table caption {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    table.compare-table thead th {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2;
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+      font-weight: 700;
+      padding: 0.8rem 0.95rem;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    table.compare-table thead th.col-bh,
+    table.compare-table tbody td.col-bh {
+      background: color-mix(in oklab, var(--bh-amber) 11%, var(--bg-surface));
+    }
+
+    table.compare-table thead th.col-bh {
+      background: color-mix(in oklab, var(--bh-amber) 20%, var(--bg-subtle));
+      color: var(--text-primary);
+    }
+
+    table.compare-table tbody th,
+    table.compare-table tbody td {
+      padding: 0.72rem 0.95rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    table.compare-table tbody th {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+      background: var(--bg-surface);
+      font-weight: 600;
+      color: var(--text-primary);
+      min-width: 185px;
+    }
+
+    table.compare-table tbody tr:last-child th,
+    table.compare-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .cmp-yes {
+      font-weight: 700;
+      color: var(--bh-green);
+    }
+
+    .cmp-no {
+      color: var(--text-secondary);
+    }
+
+    @container (width < 600px) {
+      table.compare-table,
+      table.compare-table thead,
+      table.compare-table tbody,
+      table.compare-table tr,
+      table.compare-table th,
+      table.compare-table td {
+        display: block;
+      }
+
+      table.compare-table thead {
+        display: none;
+      }
+
+      table.compare-table tbody tr {
+        border-bottom: 1px solid var(--border);
+        padding-bottom: 0.45rem;
+      }
+
+      table.compare-table tbody th {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 2;
+        background: var(--bg-subtle);
+        border-bottom: 1px solid var(--border);
+        min-width: 0;
+      }
+
+      table.compare-table tbody td {
+        border-bottom: none;
+        padding-block: 0.35rem;
+      }
+
+      table.compare-table td:nth-child(2)::before {
+        content: var(--label-2) ": ";
+        font-weight: 700;
+        color: var(--text-primary);
+      }
+
+      table.compare-table td:nth-child(3)::before {
+        content: var(--label-3) ": ";
+        font-weight: 600;
+        color: var(--text-secondary);
+      }
+
+      table.compare-table td:nth-child(4)::before {
+        content: var(--label-4) ": ";
+        font-weight: 600;
+        color: var(--text-secondary);
+      }
+
+      table.compare-table td:nth-child(5)::before {
+        content: var(--label-5) ": ";
+        font-weight: 600;
+        color: var(--text-secondary);
+      }
+    }
+
+    /* Copy-to-clipboard code row (per Modern Web Guidance copy-button) */
+    .code-copy-box {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem;
+    }
+
+    .code-copy-box pre.code-block {
+      flex: 1 1 280px;
+    }
+
+    .copy {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      flex: none;
+    }
+
+    .copy-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      min-inline-size: 24px;
+      min-block-size: 38px;
+      padding: 0.45rem 0.85rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .copy-button:hover {
+      border-color: var(--accent);
+      background: color-mix(in oklab, var(--bh-amber) 14%, var(--bg-subtle));
+    }
+
+    .copy-button .icon-check {
+      display: none;
+      color: var(--bh-green);
+    }
+
+    .copy-button[data-copied] {
+      border-color: var(--bh-green);
+    }
+
+    .copy-button[data-copied] .icon-copy {
+      display: none;
+    }
+
+    .copy-button[data-copied] .icon-check {
+      display: inline-block;
+    }
+
+    .copy-button[data-failed] {
+      border-color: #D9534F;
+    }
+
+    .copy-tip {
+      position: absolute;
+      inset-block-end: calc(100% + 6px);
+      inset-inline-end: 0;
+      padding: 0.2rem 0.55rem;
+      border-radius: 6px;
+      background: var(--text-primary);
+      color: var(--bg-page);
+      font-size: 0.76rem;
+      font-weight: 600;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      transform: translateY(3px);
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+
+    .copy-button[data-copied] + .copy-tip,
+    .copy-button[data-failed] + .copy-tip {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .copy-tip {
+        transform: none;
+        transition: opacity 0.15s ease;
+      }
+    }
+
+    /* CLI & Build block */
+    pre.code-block {
+      margin: 0;
+      padding: 1rem 1.15rem;
+      border-radius: var(--radius-sm);
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      overflow-x: auto;
+      line-height: 1.5;
+    }
+
+    .install-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 1.25rem;
+    }
+
+    /* First-Launch Visual Guide */
+    .launch-callout {
+      margin-bottom: 1.5rem;
+      padding: 0.9rem 1.15rem;
+      border-radius: var(--radius-sm);
+      background: color-mix(in oklab, var(--bh-amber) 12%, var(--bg-surface));
+      border: 1px solid color-mix(in oklab, var(--bh-amber) 45%, var(--border));
+      font-size: 0.94rem;
+      color: var(--text-primary);
+    }
+
+    .launch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .launch-card {
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.15rem;
+    }
+
+    .launch-step-head {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+    }
+
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--accent-contrast);
+      font-weight: 700;
+      font-size: 0.85rem;
+      flex-shrink: 0;
+    }
+
+    .launch-card h3 {
+      margin: 0;
+      font-size: 1.02rem;
+      letter-spacing: -0.01em;
+    }
+
+    .launch-card p {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--text-secondary);
+    }
+
+    .macos-mockup {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+    }
+
+    .power-details {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 0.85rem 1.1rem;
+    }
+
+    .power-details summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.93rem;
+      color: var(--text-primary);
+    }
+
+    .power-details[open] summary {
+      margin-bottom: 0.75rem;
+    }
+
+    .advisor-banner {
+      margin-top: 1.15rem;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1rem;
+      padding: 1.25rem;
+      border-radius: var(--radius);
+      background: var(--bg-surface);
+      border: 1px solid color-mix(in oklab, var(--bh-blue) 45%, var(--border));
+    }
+
+    @media (min-width: 780px) {
+      .advisor-banner {
+        grid-template-columns: 1fr 1fr;
+        gap: 1.5rem;
+      }
+    }
+
+    .advisor-banner h3 {
+      margin: 0 0 0.4rem;
+      font-size: 1.06rem;
+    }
+
+    .advisor-banner p {
+      margin: 0;
+      font-size: 0.93rem;
+      color: var(--text-secondary);
+    }
+
+    .ssd-callout {
+      margin-top: 1.15rem;
+      padding: 1.25rem;
+      border-radius: var(--radius);
+      background: color-mix(in oklab, var(--bh-green) 8%, var(--bg-surface));
+      border: 1px solid color-mix(in oklab, var(--bh-green) 42%, var(--border));
+    }
+
+    .ssd-callout-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.5rem 1rem;
+      margin-bottom: 0.85rem;
+    }
+
+    .ssd-callout-head h3 {
+      margin: 0;
+      font-size: 1.08rem;
+    }
+
+    .ssd-pillars {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 0.75rem 1.15rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .ssd-pillars li {
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    .ssd-pillars strong {
+      display: block;
+      color: var(--text-primary);
+      margin-bottom: 0.15rem;
+    }
+
+    /* Apify Author Showcase Card */
+    .apify-card {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1.5rem;
+      align-items: start;
+      padding: clamp(1.5rem, 4vw, 2.25rem);
+      border-radius: var(--radius);
+      background:
+        linear-gradient(135deg,
+          color-mix(in oklab, var(--bh-amber) 14%, var(--bg-surface)) 0%,
+          color-mix(in oklab, var(--bh-blue) 14%, var(--bg-surface)) 100%);
+      border: 1px solid color-mix(in oklab, var(--bh-amber) 45%, var(--border));
+      box-shadow: var(--shadow);
+    }
+
+    @media (min-width: 860px) {
+      .apify-card {
+        grid-template-columns: 1.75fr auto;
+      }
+    }
+
+    .apify-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      margin-bottom: 0.4rem;
+    }
+
+    .apify-card h2 {
+      margin: 0 0 0.5rem;
+      font-size: clamp(1.35rem, 2.6vw, 1.75rem);
+      letter-spacing: -0.02em;
+    }
+
+    .apify-card p {
+      margin: 0 0 1rem;
+      color: var(--text-secondary);
+      max-width: 66ch;
+    }
+
+    .apify-actor-list {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.6rem;
+    }
+
+    @media (min-width: 620px) {
+      .apify-actor-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .apify-actor-item {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+      padding: 0.7rem 0.85rem;
+      border-radius: var(--radius-sm);
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      text-decoration: none;
+      color: var(--text-primary);
+      transition: border-color 0.15s ease, transform 0.12s ease;
+    }
+
+    .apify-actor-item:hover {
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    .apify-actor-title {
+      font-weight: 700;
+      font-size: 0.88rem;
+      color: var(--blue-link);
+    }
+
+    .apify-actor-desc {
+      font-size: 0.81rem;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    .apify-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      min-width: 225px;
+    }
+
+    /* Footer */
+    footer.site-footer {
+      border-top: 1px solid var(--border);
+      padding-block: 2rem;
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 1rem;
+      align-items: center;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.1rem;
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand" href="#top">
+        <svg class="brand-icon" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="7" fill="#E8961E"/>
+          <rect x="3" y="3" width="16" height="16" rx="2.5" fill="#DFB889" stroke="#5A3A14" stroke-width="1.2"/>
+          <rect x="20.5" y="3" width="8.5" height="11" rx="2" fill="#7CB3E6" stroke="#284A69" stroke-width="1.2"/>
+          <rect x="20.5" y="15.5" width="8.5" height="13.5" rx="2" fill="#4E8B52" stroke="#234725" stroke-width="1.2"/>
+          <rect x="3" y="20.5" width="16" height="8.5" rx="2" fill="#7CB3E6" stroke="#284A69" stroke-width="1.2"/>
+        </svg>
+        <span>ByteHound</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#first-launch">First Launch</a>
+        <a href="#features">Features</a>
+        <a href="#compare">Compare</a>
+        <a href="#filtering">Filtering</a>
+        <a href="#install">Build &amp; CLI</a>
+        <a href="#author">ForgeCrawl Labs</a>
+        <a href="https://github.com/barcuchj/ByteHound">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="eyebrow-row">
+            <span class="badge badge-amber">v1.0.0 Open Source</span>
+            <span class="badge">macOS 14+ &bull; Apple Silicon</span>
+            <span class="badge">Swift 6 &bull; MIT</span>
+          </div>
+          <h1>Find lost disk space the easy way.</h1>
+          <p class="hero-lead">
+            <strong>ByteHound</strong> is SpaceSniffer for macOS—a free, open-source <strong>macOS treemap disk analyzer</strong>
+            and native <strong>DaisyDisk alternative</strong>. Inspect <strong>APFS &amp; iCloud disk space</strong> at kernel speed
+            without hydrating cloud files, watch live <code>FSEvents</code> changes flash on canvas, and slice gigabytes with one-line filters.
+          </p>
+
+          <div class="cta-group">
+            <a class="btn btn-primary" href="https://github.com/barcuchj/ByteHound/releases/latest/download/ByteHound-1.0.0-arm64.dmg">
+              Download ByteHound 1.0.0 (.dmg &bull; 1.1 MB &bull; Apple Silicon)
+            </a>
+            <a class="btn btn-secondary" href="https://github.com/barcuchj/ByteHound/releases/latest">
+              All Releases
+            </a>
+            <a class="btn btn-secondary" href="https://github.com/barcuchj/ByteHound">
+              View Source on GitHub
+            </a>
+          </div>
+
+          <div class="download-meta">
+            <span>Free &amp; open source (MIT) &bull; Zero telemetry &bull; Cloud-safe</span>
+            <span><a href="#first-launch">First-Launch Guide (unsigned Mac app, 30s) &darr;</a></span>
+          </div>
+        </div>
+
+        <!-- Interactive ByteHound Treemap Preview -->
+        <div class="treemap-window" aria-label="Interactive ByteHound Treemap Preview">
+          <div class="window-titlebar">
+            <div class="traffic-lights" aria-hidden="true">
+              <span class="tl-red"></span>
+              <span class="tl-yellow"></span>
+              <span class="tl-green"></span>
+            </div>
+            <span class="window-title" id="tm-title">ByteHound — /Users/alex (184.6 GB)</span>
+            <span class="badge" id="tm-live-badge">Live FSEvents</span>
+          </div>
+
+          <div class="window-toolbar">
+            <button type="button" class="tool-btn" id="btn-home" title="Return to root">Root</button>
+            <button type="button" class="tool-btn" id="btn-classes" aria-pressed="false">File Classes</button>
+            <button type="button" class="tool-btn" id="btn-grayout" aria-pressed="false">Gray-Out Mode</button>
+            <input
+              type="text"
+              class="filter-pill-input"
+              id="tm-filter-input"
+              aria-label="Filter preview"
+              value=""
+              placeholder="Filter: *.mp4; >100mb; :attr:offline"
+              readonly
+            >
+          </div>
+
+          <div class="treemap-stage" id="tm-stage">
+            <div class="viewable-bar" title="Viewable percent of root">
+              <div class="viewable-fill" id="tm-viewable-fill" style="height: 100%;"></div>
+            </div>
+            <svg class="treemap-svg" id="tm-svg" viewBox="0 0 600 320" role="img" aria-label="Interactive treemap blocks">
+              <!-- Populated by inline vanilla JS -->
+            </svg>
+            <div class="tm-tooltip" id="tm-tooltip" hidden></div>
+          </div>
+
+          <div class="filter-presets">
+            <span>Try filter:</span>
+            <button type="button" class="preset-chip" data-filter="" aria-pressed="true">All</button>
+            <button type="button" class="preset-chip" data-filter="*.mp4;>1gb" aria-pressed="false">*.mp4;&gt;1gb</button>
+            <button type="button" class="preset-chip" data-filter="\node_modules" aria-pressed="false">\node_modules</button>
+            <button type="button" class="preset-chip" data-filter=":attr:offline" aria-pressed="false">:attr:offline</button>
+            <button type="button" class="preset-chip" data-filter="|:red" aria-pressed="false">|:red</button>
+          </div>
+
+          <div class="window-statusbar">
+            <span id="tm-status">Hover <code>com.google.Chrome.code_sign_clone</code> for 🟢 Safety Advisor &bull; Click folders to zoom</span>
+            <span id="tm-stats">42,810 files &bull; 189.4 GB used &bull; 118.0 GB free</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="first-launch">
+      <div class="container">
+        <div class="section-head">
+          <h2>First Launch on macOS — No Paid Apple Certificate</h2>
+          <p>ByteHound is 100% free, open-source software built without a $99/yr Apple Developer certificate. Follow these 3 quick steps once and macOS remembers your choice forever.</p>
+        </div>
+
+        <div class="launch-callout">
+          <strong>Totally normal for open-source Mac apps:</strong> Because ByteHound isn't notarized by Apple, macOS Gatekeeper asks you to confirm the very first time you open it. Nothing is wrong with your Mac or the download.
+        </div>
+
+        <div class="launch-grid">
+          <article class="launch-card">
+            <div class="launch-step-head">
+              <span class="step-num" aria-hidden="true">1</span>
+              <h3>Drag ByteHound to Applications</h3>
+            </div>
+            <svg class="macos-mockup" viewBox="0 0 340 190" role="img" aria-label="Diagram showing ByteHound.dmg window with ByteHound.app dragged into the Applications folder">
+              <rect width="340" height="190" rx="8" fill="#F4EFE8"/>
+              <rect width="340" height="28" rx="8" fill="#E6DDD0"/>
+              <rect y="20" width="340" height="8" fill="#E6DDD0"/>
+              <circle cx="16" cy="14" r="4.5" fill="#FF5F56"/>
+              <circle cx="30" cy="14" r="4.5" fill="#FFBD2E"/>
+              <circle cx="44" cy="14" r="4.5" fill="#27C93F"/>
+              <text x="170" y="18" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="11" font-weight="600" fill="#2B241D">ByteHound.dmg</text>
+
+              <!-- ByteHound App Icon -->
+              <rect x="48" y="54" width="66" height="66" rx="14" fill="#E8961E" stroke="#9B5E0B" stroke-width="1.5"/>
+              <rect x="55" y="61" width="31" height="31" rx="4" fill="#DFB889" stroke="#5A3A14" stroke-width="1.2"/>
+              <rect x="90" y="61" width="17" height="21" rx="3" fill="#7CB3E6" stroke="#284A69" stroke-width="1.2"/>
+              <rect x="90" y="85" width="17" height="28" rx="3" fill="#5D92C7" stroke="#284A69" stroke-width="1.2"/>
+              <rect x="55" y="95" width="31" height="18" rx="3" fill="#C79E6D" stroke="#5A3A14" stroke-width="1.2"/>
+              <text x="81" y="142" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="11" font-weight="600" fill="#1A1612">ByteHound.app</text>
+
+              <!-- Drag Arrow -->
+              <path d="M 128 87 L 200 87" stroke="#B86908" stroke-width="3" stroke-linecap="round" stroke-dasharray="5 4"/>
+              <path d="M 193 79 L 206 87 L 193 95" fill="none" stroke="#B86908" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+
+              <!-- Applications Folder Icon -->
+              <path d="M 222 64 Q 222 57 229 57 L 250 57 L 257 64 L 288 64 Q 294 64 294 70 L 294 114 Q 294 120 288 120 L 228 120 Q 222 120 222 114 Z" fill="#63ACE5" stroke="#3676AB" stroke-width="1.5"/>
+              <rect x="222" y="70" width="72" height="50" rx="6" fill="#7EC0F2" stroke="#3676AB" stroke-width="1.5"/>
+              <text x="258" y="100" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="22" font-weight="700" fill="#1B4D78">A</text>
+              <text x="258" y="142" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="11" font-weight="600" fill="#1A1612">Applications</text>
+            </svg>
+            <p>Open <code>ByteHound.dmg</code> and drag <strong>ByteHound.app</strong> into your <strong>Applications</strong> folder.</p>
+          </article>
+
+          <article class="launch-card">
+            <div class="launch-step-head">
+              <span class="step-num" aria-hidden="true">2</span>
+              <h3>Click "Done" on the First Alert</h3>
+            </div>
+            <svg class="macos-mockup" viewBox="0 0 340 190" role="img" aria-label="Mockup of macOS Gatekeeper alert saying Apple could not verify ByteHound with Done button highlighted">
+              <rect width="340" height="190" rx="8" fill="#EAE5DD"/>
+              <rect x="34" y="14" width="272" height="162" rx="12" fill="#FFFFFF" stroke="#CFC6B8" stroke-width="1.2"/>
+
+              <!-- Small App + Warning badge -->
+              <rect x="148" y="24" width="44" height="44" rx="10" fill="#E8961E" stroke="#9B5E0B" stroke-width="1.2"/>
+              <rect x="153" y="29" width="20" height="20" rx="2" fill="#DFB889"/>
+              <rect x="176" y="29" width="11" height="34" rx="2" fill="#7CB3E6"/>
+              <rect x="153" y="51" width="20" height="12" rx="2" fill="#C79E6D"/>
+              <circle cx="188" cy="62" r="9" fill="#FFBD2E" stroke="#FFFFFF" stroke-width="1.5"/>
+              <text x="188" y="66" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="11" font-weight="800" fill="#1A1612">!</text>
+
+              <text x="170" y="88" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="11.5" font-weight="700" fill="#1A1612">“ByteHound.app” Not Opened</text>
+              <text x="170" y="105" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="9.5" fill="#574D42">Apple could not verify “ByteHound.app”</text>
+              <text x="170" y="118" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="9.5" fill="#574D42">is free of malware that may harm your Mac.</text>
+
+              <!-- Buttons -->
+              <rect x="52" y="135" width="112" height="26" rx="6" fill="#EFECE7" stroke="#D5CEC3"/>
+              <text x="108" y="152" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="10.5" font-weight="500" fill="#3C352E">Move to Trash</text>
+
+              <rect x="176" y="135" width="112" height="26" rx="6" fill="#007AFF"/>
+              <text x="232" y="152" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="10.5" font-weight="700" fill="#FFFFFF">Done / OK</text>
+              <rect x="173" y="132" width="118" height="32" rx="8" fill="none" stroke="#E8961E" stroke-width="2"/>
+            </svg>
+            <p>On first launch, macOS shows <em>"Apple could not verify ByteHound"</em>. Click <strong>Done</strong> (or <strong>OK</strong>) — do not move it to Trash.</p>
+          </article>
+
+          <article class="launch-card">
+            <div class="launch-step-head">
+              <span class="step-num" aria-hidden="true">3</span>
+              <h3>Click "Open Anyway" Once</h3>
+            </div>
+            <svg class="macos-mockup" viewBox="0 0 340 190" role="img" aria-label="Mockup of macOS System Settings Privacy and Security pane showing ByteHound blocked with Open Anyway button highlighted">
+              <rect width="340" height="190" rx="8" fill="#F4F2EE"/>
+              <!-- Sidebar -->
+              <rect width="98" height="190" rx="8" fill="#E9E4DC"/>
+              <rect x="90" width="8" height="190" fill="#E9E4DC"/>
+              <circle cx="15" cy="14" r="4" fill="#FF5F56"/>
+              <circle cx="28" cy="14" r="4" fill="#FFBD2E"/>
+              <circle cx="41" cy="14" r="4" fill="#27C93F"/>
+              <rect x="10" y="34" width="78" height="12" rx="4" fill="#DBD4C9"/>
+              <rect x="10" y="54" width="78" height="22" rx="5" fill="#007AFF"/>
+              <text x="17" y="69" font-family="-apple-system, sans-serif" font-size="9.5" font-weight="600" fill="#FFFFFF">Privacy &amp; Security</text>
+              <rect x="10" y="84" width="78" height="12" rx="4" fill="#DBD4C9"/>
+
+              <!-- Main Pane -->
+              <text x="114" y="34" font-family="-apple-system, sans-serif" font-size="11.5" font-weight="700" fill="#1A1612">Privacy &amp; Security</text>
+              <text x="114" y="58" font-family="-apple-system, sans-serif" font-size="9.5" font-weight="600" fill="#574D42">Security</text>
+
+              <rect x="114" y="68" width="210" height="96" rx="8" fill="#FFFFFF" stroke="#D5CEC3"/>
+              <text x="124" y="88" font-family="-apple-system, sans-serif" font-size="9.5" fill="#1A1612">“ByteHound.app” was blocked</text>
+              <text x="124" y="102" font-family="-apple-system, sans-serif" font-size="9.5" fill="#1A1612">to protect your Mac.</text>
+
+              <rect x="218" y="124" width="94" height="26" rx="6" fill="#007AFF"/>
+              <text x="265" y="141" text-anchor="middle" font-family="-apple-system, sans-serif" font-size="10" font-weight="700" fill="#FFFFFF">Open Anyway</text>
+              <rect x="215" y="121" width="100" height="32" rx="8" fill="none" stroke="#E8961E" stroke-width="2"/>
+            </svg>
+            <p>Open <strong>System Settings &rarr; Privacy &amp; Security</strong>, scroll down, and click <strong>Open Anyway</strong> (one-time only!).</p>
+          </article>
+        </div>
+
+        <details class="power-details">
+          <summary>Power users: remove quarantine flag via Terminal in one command</summary>
+          <div class="code-copy-box">
+            <pre class="code-block"><code id="quarantine-cmd">xattr -dr com.apple.quarantine /Applications/ByteHound.app</code></pre>
+            <span class="copy">
+              <button
+                type="button"
+                class="copy-button"
+                command="--copy"
+                commandfor="quarantine-cmd"
+              >
+                <svg class="icon-copy" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/>
+                  <path d="M10.5 5.5V3.5A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2"/>
+                </svg>
+                <svg class="icon-check" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3.5 8.5 6.5 11.5 12.5 4.5"/>
+                </svg>
+                <span>Copy command</span>
+              </button>
+              <span class="copy-tip" role="status"></span>
+            </span>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <section class="block" id="features">
+      <div class="container">
+        <div class="section-head">
+          <h2>Built for Apple Silicon &amp; real-world macOS storage</h2>
+          <p>Authentic SpaceSniffer ergonomics engineered cleanly on macOS APIs—no Electron, no background daemons, no forced cloud downloads.</p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="card">
+            <span class="card-tag">CoreGraphics Retina</span>
+            <h3>Squarified Nested Treemap</h3>
+            <p>Smooth depth shading, parent hover halos, animated DynaZoom, left viewable-percent bar, edge-clamped tooltips, and instant <code>Space</code> Quick Look.</p>
+          </article>
+
+          <article class="card">
+            <span class="card-tag">Zero Hydration</span>
+            <h3>Cloud-Safe <code>getattrlistbulk</code></h3>
+            <p>Reads <code>SF_DATALESS</code> directly from kernel bulk attributes so iCloud Drive, OneDrive, Google Drive, and Dropbox placeholders report 0 B on disk without downloading.</p>
+          </article>
+
+          <article class="card">
+            <span class="card-tag">Live Watching</span>
+            <h3>Real-Time <code>FSEvents</code></h3>
+            <p>Watches scanned directories continuously and flashes modified files and folders in place as builds, caches, or downloads change.</p>
+          </article>
+
+          <article class="card">
+            <span class="card-tag">Power Workflow</span>
+            <h3>4-Color Tags &amp; Hide Mode</h3>
+            <p>Press <code>1</code>–<code>4</code> to tag items Red/Yellow/Green/Blue, hide clutter temporarily with <code>|:red</code>, or pair two views (<code>⌘N</code>) sharing one live scan cache.</p>
+          </article>
+
+          <article class="card">
+            <span class="card-tag">Snapshots &amp; Templates</span>
+            <h3><code>.bhs</code> Files &amp; Export Scripts</h3>
+            <p>Save portable snapshots of full drives or export Grouped, Flat, CSV, and Shell Script reports with <code>&lt;%tag%&gt;</code> &amp; <code>{command}</code> templates.</p>
+          </article>
+
+          <article class="card">
+            <span class="card-tag">macOS Native</span>
+            <h3>Finder Services, CLI &amp; EN/CS</h3>
+            <p>Right-click any folder in Finder to <em>Scan with ByteHound</em>, automate headless audits via CLI, or switch between English and Czech live.</p>
+          </article>
+        </div>
+
+        <div class="advisor-banner">
+          <div>
+            <span class="card-tag">Built-In Storage Safety</span>
+            <h3>macOS Known Path Safety Advisor</h3>
+            <p>Not sure if a 28 GB folder is safe to delete? Hover tooltips automatically identify notorious macOS space hogs like Chrome's <code>com.google.Chrome.code_sign_clone</code>, Xcode <code>DerivedData</code>, <code>Caches</code>, <code>/private/var/folders</code>, and iCloud folders with clear safety guidance.</p>
+          </div>
+          <div>
+            <span class="card-tag">Privacy-Preserving Lookup</span>
+            <h3>"What Is This? Search Google…"</h3>
+            <p>Right-click any unfamiliar folder or file and choose <strong>What Is This? Search Google…</strong>. ByteHound automatically strips your personal macOS username (<code>/Users/&lt;name&gt;</code> &rarr; <code>~</code>) and random system hashes before opening Google.</p>
+          </div>
+        </div>
+
+        <div class="ssd-callout">
+          <div class="ssd-callout-head">
+            <div>
+              <span class="card-tag">Zero Disk Wear</span>
+              <h3>SSD-Safe &amp; Zero-Write (Apple Silicon Friendly)</h3>
+            </div>
+            <span class="badge">0 Bytes Written During Scan</span>
+          </div>
+          <ul class="ssd-pillars">
+            <li>
+              <strong>100% Read-Only <code>getattrlistbulk</code></strong>
+              Reads APFS directory metadata in bulk kernel calls with <strong>0 bytes written</strong> to your internal SSD.
+            </li>
+            <li>
+              <strong>Zero Cloud Hydration (<code>SF_DATALESS</code>)</strong>
+              Never triggers iCloud Drive, OneDrive, or Google Drive downloads—cloud placeholders stay strictly offline.
+            </li>
+            <li>
+              <strong>Passive <code>FSEvents</code>, No Index DB</strong>
+              No background daemon and no Spotlight-style SQLite index database churning NAND flash blocks.
+            </li>
+            <li>
+              <strong>Minimal RAM Footprint</strong>
+              Compact Swift 6 value tree avoids Electron bloat and prevents macOS SSD swap thrashing on large volumes.
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="compare">
+      <div class="container">
+        <div class="section-head">
+          <h2>ByteHound vs. GrandPerspective vs. DaisyDisk vs. OmniDiskSweeper</h2>
+          <p>Looking for a free DaisyDisk alternative or true SpaceSniffer for macOS? Compare features side by side.</p>
+        </div>
+
+        <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="compare-table-caption">
+          <table class="compare-table">
+            <caption id="compare-table-caption">Comparison of macOS disk space analyzers: ByteHound, GrandPerspective, DaisyDisk, and OmniDiskSweeper</caption>
+            <thead>
+              <tr>
+                <th scope="col">Capability</th>
+                <th scope="col" class="col-bh">ByteHound</th>
+                <th scope="col">GrandPerspective</th>
+                <th scope="col">DaisyDisk</th>
+                <th scope="col">OmniDiskSweeper</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Price</th>
+                <td class="col-bh"><span class="cmp-yes">Free (MIT)</span></td>
+                <td>Free (GPL) / $2.99 App Store</td>
+                <td>$10 ($9.99)</td>
+                <td>Free</td>
+              </tr>
+              <tr>
+                <th scope="row">Nested Labeled Treemap</th>
+                <td class="col-bh"><span class="cmp-yes">Yes</span> (nested boxes + labels)</td>
+                <td>Flat treemap (no nested labels)</td>
+                <td class="cmp-no">No (sunburst wheel)</td>
+                <td class="cmp-no">No (column list)</td>
+              </tr>
+              <tr>
+                <th scope="row">Live <code>FSEvents</code> Updates</th>
+                <td class="col-bh"><span class="cmp-yes">Yes</span> (real-time blink &amp; resize)</td>
+                <td class="cmp-no">No (manual rescan)</td>
+                <td class="cmp-no">No (manual rescan)</td>
+                <td class="cmp-no">No (manual rescan)</td>
+              </tr>
+              <tr>
+                <th scope="row">Single-Line Filter Language</th>
+                <td class="col-bh"><span class="cmp-yes">Yes</span> (<code>;</code>, <code>|</code>, size, age, tags)</td>
+                <td>Modal filter rules</td>
+                <td class="cmp-no">No</td>
+                <td class="cmp-no">No</td>
+              </tr>
+              <tr>
+                <th scope="row">Cloud-Safe (<code>SF_DATALESS</code> iCloud/OneDrive)</th>
+                <td class="col-bh"><span class="cmp-yes">Yes</span> (<code>getattrlistbulk</code> + <code>:attr:offline</code>)</td>
+                <td>Physical / logical toggle</td>
+                <td>Yes (dataless aware)</td>
+                <td class="cmp-no">No (counts logical size)</td>
+              </tr>
+              <tr>
+                <th scope="row">Built-in Path Safety Advisor + Google Search</th>
+                <td class="col-bh"><span class="cmp-yes">Yes</span> (path hints + sanitized query)</td>
+                <td class="cmp-no">No</td>
+                <td class="cmp-no">No</td>
+                <td class="cmp-no">No</td>
+              </tr>
+              <tr>
+                <th scope="row">Multi-Window Shared Cache</th>
+                <td class="col-bh"><span class="cmp-yes">Yes</span> (<code>⌘N</code> shares live tree)</td>
+                <td class="cmp-no">No (separate scans)</td>
+                <td class="cmp-no">No (separate scans)</td>
+                <td class="cmp-no">No (separate scans)</td>
+              </tr>
+              <tr>
+                <th scope="row">Native Apple Silicon</th>
+                <td class="col-bh"><span class="cmp-yes">Yes</span> (Swift 6 arm64)</td>
+                <td>Yes (Universal)</td>
+                <td>Yes (Universal)</td>
+                <td>Yes (Universal)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="filtering">
+      <div class="container">
+        <div class="section-head">
+          <h2>Single-line Filter Cheat Sheet</h2>
+          <p>Combine multiple expressions with <code>;</code> and negate any condition with <code>|</code>. Toggle <strong>Hide</strong> or <strong>Gray-Out</strong> (<code>⌘G</code>) anytime.</p>
+        </div>
+
+        <div class="table-wrapper" tabindex="0" role="region" aria-labelledby="filter-table-caption">
+          <table class="filter-table">
+            <caption id="filter-table-caption">ByteHound filter syntax reference</caption>
+            <thead>
+              <tr>
+                <th scope="col">Filter Type</th>
+                <th scope="col">Example</th>
+                <th scope="col">Behavior</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">File Masks</th>
+                <td><code>*.mp4;*.mov;|*.tmp</code></td>
+                <td>Include <code>.mp4</code> and <code>.mov</code> files while excluding <code>.tmp</code> files.</td>
+              </tr>
+              <tr>
+                <th scope="row">Folder Masks</th>
+                <td><code>\node_modules;|\Library</code></td>
+                <td>Match files under <code>node_modules</code> (bold border) and exclude <code>Library</code>. Slash <code>/Caches</code> also works.</td>
+              </tr>
+              <tr>
+                <th scope="row">Disk &amp; Logical Size</th>
+                <td><code>&gt;100mb</code> &bull; <code>logicalsize&gt;1gb</code></td>
+                <td>Filter by allocated APFS disk size (default) or logical file size.</td>
+              </tr>
+              <tr>
+                <th scope="row">File Age</th>
+                <td><code>&gt;1year</code> &bull; <code>create&gt;6months</code></td>
+                <td>Match by modification age (default), creation age, or last access (<code>access&gt;30days</code>).</td>
+              </tr>
+              <tr>
+                <th scope="row">Temporary Tags</th>
+                <td><code>:red</code> &bull; <code>|:red</code> &bull; <code>:tag:red+green-blue</code></td>
+                <td>Filter by in-memory Red/Yellow/Green/Blue tags (<code>1</code>–<code>4</code>).</td>
+              </tr>
+              <tr>
+                <th scope="row">macOS / APFS Attrs</th>
+                <td><code>:attr:offline</code> &bull; <code>:attr:xattr</code></td>
+                <td>Find cloud-only dataless files, extended attributes, <code>compressed</code>, <code>hidden</code>, <code>locked</code>, or <code>symlink</code>.</td>
+              </tr>
+              <tr>
+                <th scope="row">File Classes</th>
+                <td><code>:class:Video</code> &bull; <code>|:class:Archives</code></td>
+                <td>Match or exclude extension groups defined in Configure &rarr; Styles.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="install">
+      <div class="container">
+        <div class="section-head">
+          <h2>Build from Source &amp; CLI Automation</h2>
+          <p>Requires macOS 14+ and Swift 6 (Xcode 16+). All tests run cleanly with SwiftPM.</p>
+        </div>
+
+        <div class="install-grid">
+          <div class="card">
+            <h3>Build &amp; Package App / DMG</h3>
+            <pre class="code-block"><code>git clone https://github.com/barcuchj/ByteHound.git
+cd ByteHound
+swift test
+./Scripts/build-app.sh
+./Scripts/build-dmg.sh</code></pre>
+          </div>
+          <div class="card">
+            <h3>Command Line Pipelines</h3>
+            <pre class="code-block"><code># Export files untouched for 1+ year to CSV
+ByteHound scan "/Users/$USER" \
+  filter "&gt;1year" \
+  export "CSV" "/tmp/stale.csv" autoclose
+
+# Capture a portable .bhs snapshot
+ByteHound scan "/" save "/tmp/mac.bhs" autoclose</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="author">
+      <div class="container">
+        <div class="apify-card">
+          <div>
+            <div class="apify-kicker">Created by ForgeCrawl Labs</div>
+            <h2>Fast web data, RAG pipelines &amp; technical SEO Actors on Apify</h2>
+            <p>
+              ByteHound is built and maintained by <strong>ForgeCrawl Labs</strong>. Alongside native macOS utilities,
+              we build fast, reliable, zero-fluff scraping and auditing Actors on <strong>Apify</strong>.
+              Explore our featured Actors below:
+            </p>
+            <div class="apify-actor-list">
+              <a class="apify-actor-item" href="https://apify.com/forgecrawl/fast-markdown-extractor?fpr=forgecrawl">
+                <span class="apify-actor-title">Webpage to Clean Markdown &amp; RAG Extractor &rarr;</span>
+                <span class="apify-actor-desc">Fast zero-browser HTML-to-Markdown for LLM &amp; RAG pipelines</span>
+              </a>
+              <a class="apify-actor-item" href="https://apify.com/forgecrawl/fast-sitemap-extractor?fpr=forgecrawl">
+                <span class="apify-actor-title">Fast Recursive Sitemap &amp; URL Extractor &rarr;</span>
+                <span class="apify-actor-desc">Free XML sitemap &amp; robots.txt URL discovery</span>
+              </a>
+              <a class="apify-actor-item" href="https://apify.com/forgecrawl/url-redirect-auditor?fpr=forgecrawl">
+                <span class="apify-actor-title">Bulk URL Redirect Chain &amp; Sitemap Auditor &rarr;</span>
+                <span class="apify-actor-desc">HTTP status codes, redirect chains &amp; broken link audits</span>
+              </a>
+              <a class="apify-actor-item" href="https://apify.com/forgecrawl/ai-readiness-auditor?fpr=forgecrawl">
+                <span class="apify-actor-title">AI Readiness, GEO &amp; llms.txt Auditor &rarr;</span>
+                <span class="apify-actor-desc">Audit <code>llms.txt</code>, AI crawler access &amp; Schema.org readiness</span>
+              </a>
+              <a class="apify-actor-item" href="https://apify.com/forgecrawl/html-table-extractor?fpr=forgecrawl">
+                <span class="apify-actor-title">HTML Table Extractor &rarr;</span>
+                <span class="apify-actor-desc">Instant JSON/CSV/Excel table extraction without brittle CSS selectors</span>
+              </a>
+            </div>
+          </div>
+
+          <div class="apify-actions">
+            <a class="btn btn-primary" href="https://apify.com/forgecrawl?fpr=forgecrawl">
+              Visit ForgeCrawl Labs on Apify
+            </a>
+            <a class="btn btn-secondary" href="https://github.com/barcuchj/ByteHound">
+              Star ByteHound on GitHub
+            </a>
+            <a class="btn btn-secondary" href="https://github.com/barcuchj/ByteHound/releases/latest">
+              Download Latest Release
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>&copy; 2026 ForgeCrawl Labs &bull; MIT License</span>
+      <div class="footer-links">
+        <a href="https://github.com/barcuchj/ByteHound">GitHub</a>
+        <a href="https://github.com/barcuchj/ByteHound/releases/latest">Releases</a>
+        <a href="https://barcuchj.github.io/ByteHound/">Homepage</a>
+        <a href="https://github.com/barcuchj/ByteHound/blob/main/LICENSE">MIT License</a>
+        <a href="https://apify.com/forgecrawl?fpr=forgecrawl">ForgeCrawl Labs on Apify</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      const svg = document.getElementById("tm-svg");
+      const stage = document.getElementById("tm-stage");
+      const tooltip = document.getElementById("tm-tooltip");
+      const titleEl = document.getElementById("tm-title");
+      const statusEl = document.getElementById("tm-status");
+      const statsEl = document.getElementById("tm-stats");
+      const viewableFill = document.getElementById("tm-viewable-fill");
+      const filterInput = document.getElementById("tm-filter-input");
+      const btnHome = document.getElementById("btn-home");
+      const btnClasses = document.getElementById("btn-classes");
+      const btnGrayout = document.getElementById("btn-grayout");
+      const presetChips = Array.from(document.querySelectorAll(".preset-chip"));
+
+      const ITEMS = [
+        {
+          id: "movies",
+          name: "Movies",
+          kind: "folder",
+          sizeGB: 68.4,
+          x: 4, y: 4, w: 246, h: 196,
+          children: [
+            { id: "m1", name: "4K_Timeline_Final.mp4", kind: "file", ext: "mp4", classColor: "#D9534F", sizeGB: 41.2, tags: ["red"], offline: false, x: 10, y: 26, w: 146, h: 168 },
+            { id: "m2", name: "Drone_Iceland.mp4", kind: "file", ext: "mp4", classColor: "#D9534F", sizeGB: 18.7, tags: [], offline: false, x: 160, y: 26, w: 84, h: 106 },
+            { id: "m3", name: "B-Roll_Archive.mov", kind: "file", ext: "mov", classColor: "#D9534F", sizeGB: 8.5, tags: ["yellow"], offline: false, x: 160, y: 136, w: 84, h: 58 }
+          ]
+        },
+        {
+          id: "caches",
+          name: "Library / Caches",
+          kind: "folder",
+          sizeGB: 39.2,
+          advisor: "🟢 Safe to clean: Application cache folder — generally safe to clear when the corresponding app is closed.",
+          x: 4, y: 204, w: 246, h: 112,
+          children: [
+            {
+              id: "chrome-clone",
+              name: "com.google.Chrome.code_sign_clone",
+              kind: "folder",
+              classColor: "#1ABC9C",
+              sizeGB: 24.6,
+              folderMatch: "Caches",
+              tags: [],
+              offline: false,
+              advisorLevel: "safe",
+              advisor: "🟢 Safe to clean: Chrome temporary APFS code-signing clones — usually safe to delete after quitting Chrome (or restarting Mac).",
+              x: 10, y: 226, w: 146, h: 84
+            },
+            {
+              id: "derived-data",
+              name: "Xcode/DerivedData",
+              kind: "folder",
+              classColor: "#1ABC9C",
+              sizeGB: 14.6,
+              tags: [],
+              offline: false,
+              advisorLevel: "safe",
+              advisor: "🟢 Safe to clean: Xcode build caches — safe to delete; Xcode rebuilds them automatically when needed.",
+              x: 160, y: 226, w: 84, h: 84
+            }
+          ]
+        },
+        {
+          id: "projects",
+          name: "Developer",
+          kind: "folder",
+          sizeGB: 44.0,
+          x: 254, y: 4, w: 196, h: 184,
+          children: [
+            {
+              id: "nm",
+              name: "node_modules (24 projects)",
+              kind: "folder",
+              classColor: "#1ABC9C",
+              sizeGB: 29.8,
+              folderMatch: "node_modules",
+              tags: ["red"],
+              offline: false,
+              advisorLevel: "safe",
+              advisor: "🟢 Safe to clean: JavaScript dependencies — safe to remove for inactive projects (restorable via npm/pnpm install).",
+              x: 260, y: 26, w: 110, h: 156
+            },
+            { id: "xc", name: "ByteHound.xcarchive", kind: "file", ext: "zip", classColor: "#9B59B6", sizeGB: 9.1, tags: [], offline: false, x: 374, y: 26, w: 70, h: 96 },
+            { id: "sw", name: "ByteHound.swift", kind: "file", ext: "swift", classColor: "#1ABC9C", sizeGB: 5.1, tags: ["green"], offline: false, x: 374, y: 126, w: 70, h: 56 }
+          ]
+        },
+        {
+          id: "icloud",
+          name: "iCloud Drive",
+          kind: "folder",
+          sizeGB: 37.8,
+          advisorLevel: "review",
+          advisor: "🟡 Review first: Cloud Drive folder (iCloud/OneDrive/GDrive) — deleting here can delete files in the cloud!",
+          x: 454, y: 4, w: 142, h: 184,
+          children: [
+            {
+              id: "ic1",
+              name: "RAW_Shoots.dng (Cloud)",
+              kind: "file",
+              ext: "dng",
+              classColor: "#5CB85C",
+              sizeGB: 24.0,
+              tags: [],
+              offline: true,
+              advisorLevel: "review",
+              advisor: "🟡 Cloud placeholder (SF_DATALESS): occupies 0 B locally and is never hydrated during scan.",
+              x: 460, y: 26, w: 130, h: 102
+            },
+            {
+              id: "ic2",
+              name: "Deck_2026.pdf (Cloud)",
+              kind: "file",
+              ext: "pdf",
+              classColor: "#4A90D9",
+              sizeGB: 13.8,
+              tags: ["blue"],
+              offline: true,
+              advisorLevel: "review",
+              advisor: "🟡 Cloud placeholder (SF_DATALESS): occupies 0 B locally and is never hydrated during scan.",
+              x: 460, y: 132, w: 130, h: 50
+            }
+          ]
+        },
+        {
+          id: "free-space",
+          name: "Free Space",
+          kind: "free",
+          sizeGB: 118.0,
+          advisorLevel: "safe",
+          advisor: "Available unallocated APFS volume capacity.",
+          x: 254, y: 192, w: 214, h: 124,
+          children: []
+        },
+        {
+          id: "unknown-space",
+          name: "Unknown Space",
+          kind: "unknown",
+          sizeGB: 14.2,
+          advisorLevel: "review",
+          advisor: "🟡 APFS purgeable snapshots, Time Machine local backups, or system-protected metadata.",
+          x: 472, y: 192, w: 124, h: 124,
+          children: []
+        }
+      ];
+
+      let zoomedFolderId = null;
+      let useClasses = false;
+      let grayOut = false;
+      let activeFilter = "";
+
+      function matchesFilter(item) {
+        if (!activeFilter) return true;
+        if (item.kind === "free" || item.kind === "unknown") return false;
+        if (activeFilter === "*.mp4;>1gb") {
+          return item.ext === "mp4" && item.sizeGB > 1;
+        }
+        if (activeFilter === "\\node_modules") {
+          return item.folderMatch === "node_modules";
+        }
+        if (activeFilter === ":attr:offline") {
+          return item.offline === true;
+        }
+        if (activeFilter === "|:red") {
+          return !(item.tags && item.tags.includes("red"));
+        }
+        return true;
+      }
+
+      function createSvgEl(tag, attrs) {
+        const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          el.setAttribute(k, String(v));
+        }
+        return el;
+      }
+
+      function positionTooltip(clientX, clientY) {
+        if (tooltip.hidden) return;
+        const stageRect = stage.getBoundingClientRect();
+        const tipRect = tooltip.getBoundingClientRect();
+        let left = clientX - stageRect.left + 12;
+        let top = clientY - stageRect.top + 12;
+        if (left + tipRect.width > stageRect.width - 8) {
+          left = Math.max(8, clientX - stageRect.left - tipRect.width - 12);
+        }
+        if (top + tipRect.height > stageRect.height - 8) {
+          top = Math.max(8, clientY - stageRect.top - tipRect.height - 12);
+        }
+        tooltip.style.left = `${left}px`;
+        tooltip.style.top = `${top}px`;
+      }
+
+      function showTooltip(title, meta, advice, adviceLevel, event) {
+        tooltip.replaceChildren();
+        const titleElTip = document.createElement("div");
+        titleElTip.className = "tm-tooltip-title";
+        titleElTip.textContent = title;
+        tooltip.appendChild(titleElTip);
+
+        const metaElTip = document.createElement("div");
+        metaElTip.className = "tm-tooltip-meta";
+        metaElTip.textContent = meta;
+        tooltip.appendChild(metaElTip);
+
+        if (advice) {
+          const adviceElTip = document.createElement("div");
+          adviceElTip.className = `tm-tooltip-advice${adviceLevel === "review" ? " is-review" : ""}`;
+          adviceElTip.textContent = advice;
+          tooltip.appendChild(adviceElTip);
+        }
+
+        tooltip.hidden = false;
+        if (event && typeof event.clientX === "number") {
+          positionTooltip(event.clientX, event.clientY);
+        }
+      }
+
+      function hideTooltip() {
+        tooltip.hidden = true;
+      }
+
+      function render() {
+        svg.replaceChildren();
+        hideTooltip();
+        const foldersToShow = zoomedFolderId ? ITEMS.filter((f) => f.id === zoomedFolderId) : ITEMS;
+        const rootTotal = 189.4;
+        let visibleGB = 0;
+
+        for (const folder of foldersToShow) {
+          const isSynthetic = folder.kind === "free" || folder.kind === "unknown";
+          const sx = zoomedFolderId ? 6 : folder.x;
+          const sy = zoomedFolderId ? 6 : folder.y;
+          const sw = zoomedFolderId ? 588 : folder.w;
+          const sh = zoomedFolderId ? 308 : folder.h;
+
+          if (isSynthetic) {
+            const matched = matchesFilter(folder);
+            const stateClass = matched ? "" : (grayOut ? " is-grayed" : " is-hidden");
+            const sg = createSvgEl("g", { class: `tm-tile${stateClass}` });
+            const fill = folder.kind === "free" ? "#4E8B52" : "#8E8E8E";
+            const stroke = folder.kind === "free" ? "#29522B" : "#5B5B5B";
+
+            sg.appendChild(createSvgEl("rect", {
+              class: "tm-box",
+              x: sx, y: sy, width: sw, height: sh, rx: 3,
+              fill,
+              stroke,
+              "stroke-width": 1.2
+            }));
+
+            const t1 = createSvgEl("text", {
+              x: sx + sw / 2,
+              y: sy + sh / 2 - 4,
+              "text-anchor": "middle",
+              fill: "#FFFFFF",
+              "font-size": 11.5,
+              "font-weight": 700,
+              "font-family": "-apple-system, BlinkMacSystemFont, sans-serif"
+            });
+            t1.textContent = folder.name;
+            sg.appendChild(t1);
+
+            const t2 = createSvgEl("text", {
+              x: sx + sw / 2,
+              y: sy + sh / 2 + 12,
+              "text-anchor": "middle",
+              fill: "#EDF4EE",
+              "font-size": 10,
+              "font-family": "-apple-system, BlinkMacSystemFont, sans-serif"
+            });
+            t2.textContent = `${folder.sizeGB.toFixed(1)} GB`;
+            sg.appendChild(t2);
+
+            sg.addEventListener("mouseenter", (e) => {
+              statusEl.textContent = `${folder.name} — ${folder.sizeGB.toFixed(1)} GB${folder.advisor ? ` • ${folder.advisor}` : ""}`;
+              showTooltip(folder.name, `${folder.sizeGB.toFixed(1)} GB on Macintosh HD`, folder.advisor, folder.advisorLevel, e);
+            });
+            sg.addEventListener("mousemove", (e) => positionTooltip(e.clientX, e.clientY));
+            sg.addEventListener("mouseleave", hideTooltip);
+            svg.appendChild(sg);
+            continue;
+          }
+
+          const fg = createSvgEl("g", { class: "tm-tile" });
+          fg.appendChild(createSvgEl("rect", {
+            class: "tm-box",
+            x: sx, y: sy, width: sw, height: sh, rx: 3,
+            fill: "#DFB889",
+            stroke: "#7A552A",
+            "stroke-width": 1.2
+          }));
+          const fLabel = createSvgEl("text", {
+            x: sx + 7, y: sy + 15,
+            fill: "#1A140E",
+            "font-size": 11,
+            "font-weight": 700,
+            "font-family": "-apple-system, BlinkMacSystemFont, sans-serif"
+          });
+          fLabel.textContent = `${folder.name} (${folder.sizeGB.toFixed(1)} GB)`;
+          fg.appendChild(fLabel);
+
+          fg.addEventListener("click", () => {
+            zoomedFolderId = zoomedFolderId === folder.id ? null : folder.id;
+            render();
+          });
+          fg.addEventListener("mouseenter", (e) => {
+            statusEl.textContent = `Folder: /Users/alex/${folder.name} — ${folder.sizeGB.toFixed(1)} GB (click to ${zoomedFolderId ? "zoom out" : "zoom in"})`;
+            showTooltip(`/Users/alex/${folder.name}`, `${folder.sizeGB.toFixed(1)} GB • Click to ${zoomedFolderId ? "zoom out" : "zoom in"}`, folder.advisor, folder.advisorLevel, e);
+          });
+          fg.addEventListener("mousemove", (e) => positionTooltip(e.clientX, e.clientY));
+          fg.addEventListener("mouseleave", hideTooltip);
+          svg.appendChild(fg);
+
+          // Scale children when zoomed into single folder
+          const scaleX = zoomedFolderId ? sw / folder.w : 1;
+          const scaleY = zoomedFolderId ? (sh - 24) / (folder.h - 24) : 1;
+
+          for (const leaf of folder.children) {
+            const matched = matchesFilter(leaf);
+            if (matched) visibleGB += leaf.sizeGB;
+
+            const lx = zoomedFolderId ? sx + 6 + (leaf.x - folder.x - 6) * scaleX : leaf.x;
+            const ly = zoomedFolderId ? sy + 24 + (leaf.y - folder.y - 22) * scaleY : leaf.y;
+            const lw = zoomedFolderId ? leaf.w * scaleX - 2 : leaf.w;
+            const lh = zoomedFolderId ? leaf.h * scaleY - 2 : leaf.h;
+
+            const stateClass = matched ? "" : (grayOut ? " is-grayed" : " is-hidden");
+            const lg = createSvgEl("g", { class: `tm-tile${stateClass}` });
+
+            const baseFill = leaf.kind === "folder"
+              ? (useClasses ? leaf.classColor : "#C79E6D")
+              : (useClasses ? leaf.classColor : "#7CB3E6");
+            const strokeCol = leaf.folderMatch === "node_modules" && activeFilter === "\\node_modules"
+              ? "#FFFFFF"
+              : (leaf.id === "chrome-clone" ? "#3B5E3F" : "#274766");
+
+            lg.appendChild(createSvgEl("rect", {
+              class: "tm-box",
+              x: lx, y: ly, width: lw, height: lh, rx: 2.5,
+              fill: baseFill,
+              stroke: strokeCol,
+              "stroke-width": leaf.folderMatch === "node_modules" && activeFilter === "\\node_modules" ? 2 : 1
+            }));
+
+            // Optional safety badge for KnownPathAdvisor tiles
+            if (leaf.advisorLevel === "safe") {
+              lg.appendChild(createSvgEl("circle", {
+                cx: lx + 9, cy: ly + 9, r: 4,
+                fill: "#4E8B52",
+                stroke: "#FFFFFF",
+                "stroke-width": 1
+              }));
+            }
+
+            // Optional tag marker dot
+            if (leaf.tags && leaf.tags.length > 0) {
+              const tagColors = { red: "#E04844", yellow: "#E8B730", green: "#46A858", blue: "#3C82D6" };
+              lg.appendChild(createSvgEl("circle", {
+                cx: lx + lw - 9, cy: ly + 9, r: 4,
+                fill: tagColors[leaf.tags[0]] || "#E04844",
+                stroke: "#FFFFFF",
+                "stroke-width": 1
+              }));
+            }
+
+            if (lw > 56 && lh > 28) {
+              const maxChars = lw > 130 ? 28 : 14;
+              const t1 = createSvgEl("text", {
+                x: lx + lw / 2,
+                y: ly + lh / 2 - 2,
+                "text-anchor": "middle",
+                fill: "#11161C",
+                "font-size": lw > 130 ? 10.2 : 9.2,
+                "font-weight": 600,
+                "font-family": "-apple-system, BlinkMacSystemFont, sans-serif"
+              });
+              t1.textContent = leaf.name.length > maxChars ? leaf.name.slice(0, maxChars - 1) + "…" : leaf.name;
+              lg.appendChild(t1);
+
+              const t2 = createSvgEl("text", {
+                x: lx + lw / 2,
+                y: ly + lh / 2 + 12,
+                "text-anchor": "middle",
+                fill: "#1B2632",
+                "font-size": 9.3,
+                "font-family": "-apple-system, BlinkMacSystemFont, sans-serif"
+              });
+              t2.textContent = leaf.offline ? `0 B on disk (${leaf.sizeGB.toFixed(1)} GB cloud)` : `${leaf.sizeGB.toFixed(1)} GB`;
+              lg.appendChild(t2);
+            }
+
+            lg.addEventListener("mouseenter", (e) => {
+              const cloudNote = leaf.offline ? " • iCloud dataless (0 B hydrated)" : "";
+              const tagNote = leaf.tags.length ? ` • Tag: ${leaf.tags.join(", ")}` : "";
+              const adviceNote = leaf.advisor ? ` • ${leaf.advisor}` : "";
+              statusEl.textContent = `${leaf.name} — ${leaf.sizeGB.toFixed(1)} GB${cloudNote}${tagNote}${adviceNote}`;
+              showTooltip(
+                leaf.name,
+                `${leaf.offline ? `0 B on disk (${leaf.sizeGB.toFixed(1)} GB in iCloud)` : `${leaf.sizeGB.toFixed(1)} GB on disk`}${tagNote}`,
+                leaf.advisor,
+                leaf.advisorLevel,
+                e
+              );
+            });
+            lg.addEventListener("mousemove", (e) => positionTooltip(e.clientX, e.clientY));
+            lg.addEventListener("mouseleave", hideTooltip);
+            lg.addEventListener("click", (e) => {
+              e.stopPropagation();
+              zoomedFolderId = zoomedFolderId === folder.id ? null : folder.id;
+              render();
+            });
+            svg.appendChild(lg);
+          }
+        }
+
+        const pct = Math.max(4, Math.min(100, (visibleGB / rootTotal) * 100));
+        viewableFill.style.height = `${pct.toFixed(1)}%`;
+        const zoomedName = zoomedFolderId ? `/Users/alex/${foldersToShow[0].name}` : "/Users/alex";
+        titleEl.textContent = `ByteHound — ${zoomedName} (${visibleGB.toFixed(1)} GB visible)`;
+        statsEl.textContent = activeFilter
+          ? `Filter active (${visibleGB.toFixed(1)} GB of ${rootTotal.toFixed(1)} GB)`
+          : `42,810 files • ${rootTotal.toFixed(1)} GB used • 118.0 GB free`;
+      }
+
+      btnHome.addEventListener("click", () => {
+        zoomedFolderId = null;
+        render();
+      });
+
+      btnClasses.addEventListener("click", () => {
+        useClasses = !useClasses;
+        btnClasses.setAttribute("aria-pressed", String(useClasses));
+        render();
+      });
+
+      btnGrayout.addEventListener("click", () => {
+        grayOut = !grayOut;
+        btnGrayout.setAttribute("aria-pressed", String(grayOut));
+        render();
+      });
+
+      for (const chip of presetChips) {
+        chip.addEventListener("click", () => {
+          activeFilter = chip.dataset.filter || "";
+          filterInput.value = activeFilter;
+          for (const c of presetChips) {
+            c.setAttribute("aria-pressed", String(c === chip));
+          }
+          render();
+        });
+      }
+
+      render();
+
+      // Copy-to-clipboard with Invoker Commands + fallback (per Modern Web Guidance copy-button)
+      const copyTimers = new WeakMap();
+      let lastCopyMessage = "";
+
+      function legacyCopy(text) {
+        const previousFocus = document.activeElement;
+        const field = Object.assign(document.createElement("textarea"), { value: text });
+        field.setAttribute("readonly", "");
+        field.style.cssText = "position:fixed;inset-block-start:0;opacity:0";
+        document.body.append(field);
+        field.select();
+        try {
+          return document.execCommand("copy");
+        } finally {
+          field.remove();
+          previousFocus?.focus({ preventScroll: true });
+        }
+      }
+
+      function reportCopy(button, ok) {
+        const tip = button.nextElementSibling;
+        clearTimeout(copyTimers.get(button));
+        button.removeAttribute("data-copied");
+        button.removeAttribute("data-failed");
+        let message = ok ? "Copied" : "Copy failed";
+        if (message === lastCopyMessage) message += "\u00A0";
+        lastCopyMessage = message;
+        if (tip) tip.textContent = "";
+        void button.offsetWidth;
+        button.setAttribute(ok ? "data-copied" : "data-failed", "");
+        requestAnimationFrame(() => {
+          if (tip) tip.textContent = message;
+        });
+        copyTimers.set(button, setTimeout(() => {
+          button.removeAttribute("data-copied");
+          button.removeAttribute("data-failed");
+          if (tip) tip.textContent = "";
+        }, 2000));
+      }
+
+      async function copyTarget(button, target) {
+        const text = target.matches("input, textarea") ? target.value : target.innerText.trim();
+        if (!text) return;
+        try {
+          await navigator.clipboard.writeText(text);
+          reportCopy(button, true);
+        } catch {
+          if (legacyCopy(text)) {
+            reportCopy(button, true);
+          } else {
+            reportCopy(button, false);
+          }
+        }
+      }
+
+      document.addEventListener("command", (event) => {
+        if (event.command === "--copy" && event.source && event.target) {
+          copyTarget(event.source, event.target);
+        }
+      }, true);
+
+      if (!("CommandEvent" in window)) {
+        document.addEventListener("click", (event) => {
+          if (event.defaultPrevented) return;
+          const button = event.target.closest('button[command="--copy"]');
+          if (!button) return;
+          const target = document.getElementById(button.getAttribute("commandfor"));
+          if (target) copyTarget(button, target);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

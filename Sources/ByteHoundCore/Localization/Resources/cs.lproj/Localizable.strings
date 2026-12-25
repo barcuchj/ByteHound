@@ -1,0 +1,243 @@
+/* ByteHound Czech Localization */
+
+"app.name" = "ByteHound";
+"app.tagline" = "Najděte ztracené místo na disku snadno a přehledně";
+
+/* Languages */
+"lang.system" = "Podle systému";
+
+/* Menu Bar */
+"menu.file" = "Soubor";
+"menu.file.new" = "Nový pohled…";
+"menu.file.open_snapshot" = "Otevřít snapshot…";
+"menu.file.export" = "Exportovat do souboru…";
+"menu.file.save_snapshot" = "Uložit snapshot…";
+"menu.file.close" = "Zavřít okno";
+"menu.edit" = "Úpravy";
+"menu.edit.configure" = "Nastavení…";
+"menu.edit.focus_filter" = "Přejít na filtr";
+"menu.edit.clear_tags" = "Smazat tagy v pohledu";
+"menu.view" = "Zobrazení";
+"menu.view.back" = "Zpět";
+"menu.view.forward" = "Vpřed";
+"menu.view.up" = "O úroveň výš";
+"menu.view.home" = "Na kořenovou složku";
+"menu.view.less_detail" = "Méně detailu";
+"menu.view.more_detail" = "Více detailu";
+"menu.view.file_classes" = "Barvy podle tříd souborů";
+"menu.view.free_space" = "Zobrazit volné místo";
+"menu.view.unknown_space" = "Zobrazit neznámé místo";
+"menu.view.filter_grayout" = "Zešednout odfiltrované položky";
+"menu.view.master_scan" = "Spustit / zastavit hlavní sken";
+"menu.view.sub_scan" = "Spustit / zastavit sken přiblížené složky";
+"menu.window" = "Okno";
+"menu.window.log_console" = "Zobrazit konzoli záznamů";
+"menu.window.tile_horizontally" = "Uspořádat vodorovně";
+"menu.window.tile_vertically" = "Uspořádat svisle";
+"menu.help" = "Nápověda";
+"menu.help.filtering" = "Nápověda k filtrování";
+"menu.help.tagging" = "Nápověda k tagování";
+"menu.help.cli" = "Parametry příkazové řádky";
+"menu.help.about" = "O aplikaci ByteHound";
+
+/* Toolbar Tooltips */
+"toolbar.new" = "Přidat nový pohled skenu (⌘N)";
+"toolbar.back" = "Zpět (⌫)";
+"toolbar.forward" = "Vpřed (⇧⌫)";
+"toolbar.up" = "O úroveň výš (⌘↑)";
+"toolbar.home" = "Zpět na kořen (⌘⇧↑)";
+"toolbar.scan" = "Spustit / zastavit hlavní sken";
+"toolbar.subscan" = "Spustit / zastavit paralelní doskenování složky";
+"toolbar.less_detail" = "Méně detailu (⌘-)";
+"toolbar.more_detail" = "Více detailu (⌘+)";
+"toolbar.file_classes" = "Přepnout barvy podle tříd souborů (⌘T)";
+"toolbar.free_space" = "Zobrazit / skrýt volné místo (⌘F)";
+"toolbar.unknown_space" = "Zobrazit / skrýt neznámé / nenaskenované místo (⌘U)";
+"toolbar.grayout" = "Přepnout zešednutí odfiltrovaných položek";
+"toolbar.filter.placeholder" = "Filtr (např. *.mp4; >100mb; <7days; |\\node_modules; :red)";
+"toolbar.filter.button" = "Filtr";
+"toolbar.filter.clear" = "Vymazat filtr";
+
+/* Status Bar */
+"status.ready" = "Připraveno";
+"status.scanning" = "Skenování… (%d položek, %@)";
+"status.subscanning" = "Doskenovávání %@…";
+"status.scan_complete" = "Sken dokončen — %d souborů, %d složek (%@)";
+"status.scan_stopped" = "Sken zastaven — %d souborů, %d složek (%@)";
+"status.snapshot_loaded" = "Snapshot: %@ — %d souborů, %d složek (%@)";
+"status.filtering" = "Filtrování…";
+"status.filter_active" = "Filtr aktivní (zobrazeno %@ z %@)";
+"status.filter_error" = "Chyba filtru: %@";
+"status.live_watching" = "Živě";
+"status.xattr_active" = "xattr ZAP";
+"status.free_space" = "Volné místo";
+"status.unknown_space" = "Neznámé / nenaskenované místo";
+"status.snapshot_frame" = "Snapshot: %@";
+"status.viewable_percent" = "%.1f %% z kořene";
+
+/* Start Dialog */
+"start.title" = "Vyberte prostor ke skenování";
+"start.tab.drives" = "Disky nebo cesty";
+"start.tab.snapshots" = "Snapshoty";
+"start.drives.hint" = "Dvojklikněte na svazek, zadejte cesty oddělené ';', nebo sem přetáhněte složky:";
+"start.path.label" = "Cesta:";
+"start.path.browse" = "Procházet…";
+"start.start_button" = "Spustit";
+"start.cancel_button" = "Zrušit";
+"start.snapshot.hint" = "Vyberte nebo sem přetáhněte soubor snapshotu ByteHound (.bhs):";
+"start.snapshot.browse" = "Vybrat soubor…";
+"start.path.invalid" = "Cesta neexistuje: %@";
+"start.volume.free" = "%@ volných z %@";
+
+/* Context Menu */
+"ctx.zoom_in" = "Přiblížit do složky";
+"ctx.open" = "Otevřít";
+"ctx.reveal_finder" = "Zobrazit ve Finderu";
+"ctx.quick_look" = "Rychlý náhled (Quick Look)";
+"ctx.open_terminal" = "Otevřít v Terminálu";
+"ctx.copy_path" = "Kopírovat celou cestu";
+"ctx.search_google" = "Co je tohle? Vyhledat na Googlu…";
+"ctx.tag" = "Otagovat";
+"ctx.tag.red" = "Červený tag (1)";
+"ctx.tag.yellow" = "Žlutý tag (2)";
+"ctx.tag.green" = "Zelený tag (3)";
+"ctx.tag.blue" = "Modrý tag (4)";
+"ctx.tag.none" = "Zrušit tag";
+"ctx.hide_with_red" = "Dočasně skrýt (Červený tag + |:red)";
+"ctx.move_to_trash" = "Přesunout do koše";
+"ctx.delete_permanently" = "Smazat trvale…";
+"ctx.filtered_delete_warning.title" = "Upozornění: Je aktivní filtr";
+"ctx.filtered_delete_warning.message" = "V tomto pohledu je zapnutý filtr. Smazáním složky „%@“ smažete VEŠKERÝ její obsah na disku — nejen aktuálně zobrazené filtrované soubory! Pokračovat?";
+"ctx.delete_confirm.title" = "Smazat trvale?";
+"ctx.delete_confirm.message" = "Opravdu chcete trvale smazat „%@“? Tuto akci nelze vrátit zpět.";
+"ctx.delete_confirm.delete" = "Smazat";
+
+/* Tooltip */
+"tooltip.disk_size" = "Na disku: %@";
+"tooltip.logical_size" = "Logická velikost: %@";
+"tooltip.items" = "Přímé položky: %d (%d složek, %d souborů)";
+"tooltip.created" = "Vytvořeno: %@";
+"tooltip.modified" = "Upraveno: %@";
+"tooltip.accessed" = "Otevřeno: %@";
+"tooltip.icloud" = "iCloud (pouze v cloudu / dataless)";
+"tooltip.xattr" = "Obsahuje rozšířené atributy / resource fork";
+"tooltip.tag" = "Tag: %@";
+
+/* Known Path Advisor */
+"advisor.chrome_codesign" = "Dočasné APFS klony podpisu Google Chrome — obvykle bezpečné smazat po zavření Chrome (nebo restartu Macu).";
+"advisor.xcode_deriveddata" = "Mezipaměť sestavení Xcode — bezpečné smazat, Xcode si ji při dalším buildu obnoví.";
+"advisor.coresimulator" = "Data a cache iOS simulátorů — nepoužívané simulátory lze bezpečně promazat.";
+"advisor.xcode_devicesupport" = "Ladicí symboly Xcode pro starší verze iOS — bezpečné smazat pro verze, které už nepoužíváte.";
+"advisor.node_modules" = "Závislosti JavaScript projektů — u neaktivních projektů bezpečné smazat (obnoví se přes npm/pnpm install).";
+"advisor.caches" = "Cache aplikací — po zavření příslušné aplikace obvykle bezpečné smazat.";
+"advisor.var_folders" = "Dočasné soubory a cache macOS — systém je čistí při restartu; před mazáním zavřete příslušné aplikace.";
+"advisor.docker" = "Virtuální disk Dockeru — raději pročistit přes Docker Desktop (docker system prune) než ručně mazat.";
+"advisor.ios_backup" = "Lokální zálohy iPhonu/iPadu — před smazáním zkontrolujte, zda zálohu ještě nepotřebujete.";
+"advisor.cloud_storage" = "Složka cloudového úložiště (iCloud/OneDrive/GDrive) — smazáním zde můžete smazat soubory i v cloudu!";
+"advisor.trash" = "Koš — bezpečné vysypat, pokud soubory už nepotřebujete.";
+"advisor.system" = "Chráněná systémová složka macOS — nemažte ručně.";
+"advisor.app_support" = "Data a nastavení aplikací — před smazáním ověřte, které aplikaci patří.";
+
+/* Tags */
+"tag.red" = "Červený";
+"tag.yellow" = "Žlutý";
+"tag.green" = "Zelený";
+"tag.blue" = "Modrý";
+
+/* Age formatting */
+"age.years_months" = "%d let %d měs.";
+"age.years" = "%d let";
+"age.months_days" = "%d měs. %d d";
+"age.months" = "%d měs.";
+"age.days" = "%d d";
+"age.hours" = "%d hod.";
+"age.minutes" = "%d min.";
+"age.seconds" = "%d s";
+
+/* Configuration Window */
+"config.title" = "Nastavení ByteHound";
+"config.tab.geometry" = "Geometrie";
+"config.tab.animation" = "Animace";
+"config.tab.behavior" = "Chování";
+"config.tab.look" = "Vzhled";
+"config.tab.styles" = "Styly";
+"config.geometry.font_size" = "Velikost písma prvků:";
+"config.geometry.min_size" = "Minimální velikost prvku (px):";
+"config.geometry.proportions" = "Poměr stran prvků:";
+"config.geometry.initial_detail" = "Výchozí hloubka detailu:";
+"config.geometry.show_free" = "Zobrazovat volné místo v nových pohledech";
+"config.geometry.show_unknown" = "Zobrazovat neznámé místo v nových pohledech";
+"config.geometry.sort_items" = "Řadit položky podle velikosti (největší vlevo nahoře)";
+"config.geometry.use_disk_size" = "Měřit podle alokované velikosti na disku (doporučeno pro APFS/iCloud)";
+"config.animation.zoom_duration" = "Délka animace přiblížení (ms):";
+"config.animation.dynazoom" = "DynaZoom (animovat rozložení během přiblížení)";
+"config.animation.smoothness" = "Plynulost animace skenu (FPS):";
+"config.animation.dynasmooth" = "DynaSmooth (zrychlit sken při nečinnosti myši)";
+"config.animation.flashing" = "Blikat prvky při skenu a změnách na disku";
+"config.behavior.xattr" = "Skenovat rozšířené atributy / Resource Forks (pomalejší)";
+"config.behavior.fsevents" = "Živé sledování změn na disku (FSEvents)";
+"config.behavior.flash_hidden" = "Upozornit v Docku po dokončení skenu na pozadí";
+"config.behavior.tooltip_keep" = "Ponechat tooltip otevřený při přesunu mezi prvky";
+"config.behavior.tooltip_dates" = "Zobrazit datum a čas souborů v tooltipu";
+"config.behavior.tooltip_age" = "Zobrazit stáří souborů v tooltipu";
+"config.behavior.popup_log" = "Automaticky otevřít konzoli při varování skenu";
+"config.behavior.log_warnings" = "Zaznamenávat nečitelná oprávnění / varování";
+"config.behavior.language" = "Jazyk rozhraní:";
+"config.behavior.language_hint" = "Nová okna a menu se přepnou okamžitě.";
+"config.look.level_contrast" = "Kontrast úrovní (stínování hloubky):";
+"config.look.border_contrast" = "Kontrast okrajů:";
+"config.look.halo_levels" = "Úrovně zvýraznění rodičů (halo):";
+"config.look.mouse_hover" = "Zvýraznit prvek pod kurzorem myši";
+"config.look.drop_shadow" = "Vržený stín pod vybraným prvkem";
+"config.look.mouse_trail" = "Stopa zvýraznění za myší";
+"config.look.filter_grayout" = "Výchozí režim zešednutí pro odfiltrované položky";
+"config.styles.default_style" = "Výchozí styl zobrazení:";
+"config.styles.flat" = "Klasické barvy (SpaceSniffer)";
+"config.styles.classes" = "Třídy souborů";
+"config.styles.color.drive" = "Kořen / Disk";
+"config.styles.color.folder" = "Složka";
+"config.styles.color.file" = "Soubor";
+"config.styles.color.free" = "Volné místo";
+"config.styles.color.unknown" = "Neznámé místo";
+"config.styles.classes.add" = "Přidat třídu";
+"config.styles.classes.remove" = "Odebrat";
+"config.styles.classes.reset" = "Obnovit výchozí";
+"config.reset_all" = "Obnovit výchozí nastavení";
+"config.close" = "Hotovo";
+
+/* Export Window */
+"export.title" = "Export pohledu";
+"export.profile" = "Profil exportu:";
+"export.customize" = "Upravit šablony";
+"export.export_button" = "Exportovat…";
+"export.preview" = "Živý náhled (první položky):";
+"export.snapshot_desc" = "Uloží kompletní naskenovaný strom (včetně velikostí, dat, atributů, tagů a volného/neznámého místa) jako znovu načitatelný ByteHound Snapshot (.bhs).";
+"export.tab.global" = "Obecné";
+"export.tab.header" = "Hlavička";
+"export.tab.detail" = "Detail";
+"export.tab.footer" = "Patička";
+"export.name" = "Název profilu:";
+"export.extension" = "Přípona souboru:";
+"export.block_sort" = "Řazení bloků:";
+"export.fine_sort" = "Podrobné řazení:";
+"export.descending" = "Sestupně";
+"export.new_profile" = "Nový profil";
+"export.delete_profile" = "Smazat";
+"export.success" = "Úspěšně exportováno do %@";
+
+/* Log Console */
+"log.title" = "Konzole záznamů";
+"log.clear" = "Vymazat";
+"log.suppress" = "Neotevírat automaticky";
+"log.fda_banner" = "Některé chráněné složky macOS nešlo přečíst. Udělte aplikaci Úplný přístup k disku pro kompletní sken Macu.";
+"log.fda_button" = "Otevřít nastavení Úplného přístupu k disku…";
+"log.empty" = "Zatím žádná varování ani události skenu.";
+
+/* Help Windows */
+"help.filtering.title" = "Nápověda k filtrování";
+"help.tagging.title" = "Nápověda k tagování";
+"help.cli.title" = "Parametry příkazové řádky";
+"help.about.title" = "O aplikaci ByteHound";
+"help.filtering.body" = "Více podmínek oddělujte středníkem ';'.\nPředřazením svislítka '|' podmínku negujete (vyloučíte).\n\nMASKY SOUBORŮ:\n  *.jpg;*.png            Pouze soubory JPG a PNG\n  |*.tmp                 Vyloučit soubory TMP\n\nMASKY SLOŽEK (shodné složky jsou zobrazeny TUČNĚ):\n  \\node_modules          Soubory uvnitř jakékoli složky node_modules\n  |\\Library              Vyloučit vše ve složkách Library\n  /Caches                Funguje i lomítko '/' jako alias masky složky\n\nVELIKOST (výchozí je alokovaná velikost na disku; podporuje zkratky):\n  >100mb                 Soubory větší než 100 MB na disku\n  logicalsize>1gb        Soubory s logickou velikostí > 1 GB\n  disksize<50kb          Soubory menší než 50 KB na disku\n\nSTÁŘÍ (výchozí je datum úpravy):\n  >1year                 Neupravené déle než rok\n  <7days                 Upravené za posledních 7 dní\n  create>6months         Vytvořené před více než 6 měsíci\n  access>30days          Neotevřené déle než 30 dní\n\nTAGY:\n  :red  (nebo :r, :1)    Červeně otagované položky\n  :all  (nebo :a)        Všechny otagované položky\n  |:red                  Skrýt červeně otagované položky\n  :tag:red+green-blue    Červené nebo zelené, bez modrých\n\nATRIBUTY (macOS / APFS):\n  :attr:hidden           Skryté soubory\n  :attr:offline          Soubory pouze v iCloudu (dataless)\n  :attr:xattr            Soubory s rozšířenými atributy / resource fork\n  :attr:compressed       Komprimované soubory\n  :attr:locked           Zamčené / pouze pro čtení\n  :attr:symlink          Symbolické odkazy\n\nTŘÍDY SOUBORŮ:\n  :class:Video           Všechny přípony z třídy Video\n  |:class:Archives       Vyloučit archivy";
+"help.tagging.body" = "Dočasné tagy v paměti slouží k rychlému označování nebo skrývání položek při prozkoumávání:\n\n• Najeďte myší na soubor/složku (nebo je vyberte) a stiskněte:\n    1 nebo ⌃1   →  Červený tag\n    2 nebo ⌃2   →  Žlutý tag\n    3 nebo ⌃3   →  Zelený tag\n    4 nebo ⌃4   →  Modrý tag\n    0 nebo ⌃0   →  Smazat všechny tagy v aktuálně přiblížené oblasti\n\n• Potomci složky tag dědí při filtrování (vizuálně se ale kreslí jen vlastní tag položky).\n\nTIP — Dočasné skrytí obřích souborů, které překážejí:\n  1. Napište do filtru  |:red  a stiskněte Enter.\n  2. Najeďte myší na překážející soubor/složku a stiskněte 1 (nebo ⌃1).\n  3. Položka okamžitě zmizí z pohledu, aniž by se smazala!\n\nTIP — „Nákupní košík“:\n  1. Otevřete dva pohledy na stejný disk (⌘N).\n  2. V okně 1 nastavte filtr  |:green  a v okně 2 filtr  :green.\n  3. Tagujte položky zeleně (3) v okně 1 — okamžitě se přesunou do okna 2 pro kontrolu nebo export.";
+"help.cli.body" = "Parametry příkazové řádky ByteHound:\n\n  ByteHound help\n  ByteHound scan \"<cesta1>;<cesta2>\" [filter \"<filtr>\"] [save \"<out.bhs>\"] [export \"<profil>\" \"<out>\"] [autoclose]\n  ByteHound load \"<snapshot.bhs>\" [filter \"<filtr>\"] [export \"<profil>\" \"<out>\"] [autoclose]\n\nPříklady:\n  ByteHound scan \"/Users/me\"\n  ByteHound scan \"/Users/me\" filter \"*.mp4;>100mb\"\n  ByteHound scan \"/Users/me\" filter \">1year\" export \"CSV\" \"/tmp/stare.csv\" autoclose\n  ByteHound scan \"/\" save \"/tmp/mac.bhs\" autoclose";
