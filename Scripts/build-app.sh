@@ -8,12 +8,16 @@ CONTENTS="$APP_BUNDLE/Contents"
 MACOS_DIR="$CONTENTS/MacOS"
 RES_DIR="$CONTENTS/Resources"
 
-echo "==> Building ByteHound (release)..."
+echo "==> Building ByteHound Universal 2 (arm64 + x86_64, release)..."
 cd "$ROOT_DIR"
-swift build -c release
+swift build -c release --arch arm64 --arch x86_64
 
-BIN_PATH="$(swift build -c release --show-bin-path)/ByteHound"
-CORE_BUNDLE="$(swift build -c release --show-bin-path)/ByteHound_ByteHoundCore.bundle"
+BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
+BIN_PATH="$BIN_DIR/ByteHound"
+CORE_BUNDLE="$BIN_DIR/ByteHound_ByteHoundCore.bundle"
+
+echo "==> Verifying Universal 2 architectures:"
+lipo -info "$BIN_PATH"
 
 echo "==> Assembling $APP_BUNDLE..."
 rm -rf "$APP_BUNDLE"
@@ -70,7 +74,7 @@ cat > "$CONTENTS/Info.plist" << 'EOF'
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.utilities</string>
     <key>LSMinimumSystemVersion</key>
-    <string>14.0</string>
+    <string>12.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSPrincipalClass</key>

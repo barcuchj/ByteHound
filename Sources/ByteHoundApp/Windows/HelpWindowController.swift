@@ -2,6 +2,17 @@ import AppKit
 import SwiftUI
 import ByteHoundCore
 
+extension View {
+    @ViewBuilder
+    func compatibleGroupedForm() -> some View {
+        if #available(macOS 13.0, *) {
+            self.formStyle(.grouped)
+        } else {
+            self.padding(12)
+        }
+    }
+}
+
 final class HelpWindowController: NSWindowController {
     enum Topic {
         case filtering
@@ -28,7 +39,7 @@ final class HelpWindowController: NSWindowController {
             bodyText = ""
         }
 
-        let size = topic == .about ? NSSize(width: 460, height: 290) : NSSize(width: 620, height: 480)
+        let size = topic == .about ? NSSize(width: 460, height: 300) : NSSize(width: 620, height: 480)
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .resizable],
@@ -75,7 +86,7 @@ private struct AboutView: View {
             Text(L10n.tr("app.tagline"))
                 .font(.callout)
                 .foregroundColor(.secondary)
-            Text("Version 1.0.0 — Native Apple Silicon & macOS")
+            Text("Version 1.0.0 — Universal (Apple Silicon & Intel) • macOS 12+")
                 .font(.caption)
                 .foregroundColor(.secondary)
             Divider().padding(.horizontal, 32)

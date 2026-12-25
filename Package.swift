@@ -5,7 +5,7 @@ let package = Package(
     name: "ByteHound",
     defaultLocalization: "en",
     platforms: [
-        .macOS(.v14)
+        .macOS(.v12)
     ],
     products: [
         .library(name: "ByteHoundCore", targets: ["ByteHoundCore"]),

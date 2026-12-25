@@ -1,5 +1,4 @@
 import Foundation
-import os
 
 public enum AppLanguage: String, Codable, CaseIterable, Sendable {
     case system = "system"
@@ -17,11 +16,12 @@ public enum AppLanguage: String, Codable, CaseIterable, Sendable {
 
 /// Centralized localization helper supporting dynamic language switching and .lproj bundles.
 public final class L10n: @unchecked Sendable {
-    private static let lock = OSAllocatedUnfairLock<AppLanguage>(initialState: .system)
+    private static let lock = NSLock()
+    private static nonisolated(unsafe) var _currentLanguage: AppLanguage = .system
 
     public static var currentLanguage: AppLanguage {
-        get { lock.withLock { $0 } }
-        set { lock.withLock { $0 = newValue } }
+        get { lock.withLock { _currentLanguage } }
+        set { lock.withLock { _currentLanguage = newValue } }
     }
 
     private static func activeBundle() -> Bundle {

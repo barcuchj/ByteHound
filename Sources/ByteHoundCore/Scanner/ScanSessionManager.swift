@@ -1,5 +1,4 @@
 import Foundation
-import os
 
 /// Live shared scan session combining a `DiskTree`, its `FastScanner`, and its `FSEventsMonitor`.
 /// Multiple windows observing the same path (or a subpath of an already-scanned volume) share
@@ -13,7 +12,8 @@ public final class ScanSession: @unchecked Sendable {
     public static let didUpdateNotification = Notification.Name("ByteHoundScanSessionDidUpdate")
     public static let didCompleteNotification = Notification.Name("ByteHoundScanSessionDidComplete")
 
-    private let refCountLock = OSAllocatedUnfairLock<Int>(initialState: 0)
+    private let refCountLock = NSLock()
+    private var viewerCount: Int = 0
 
     public init(tree: DiskTree, configProvider: @escaping @Sendable () -> AppConfig = { ConfigStore.shared.config }) {
         self.tree = tree
@@ -48,14 +48,14 @@ public final class ScanSession: @unchecked Sendable {
     }
 
     public func retainViewer() {
-        refCountLock.withLock { $0 += 1 }
+        refCountLock.withLock { viewerCount += 1 }
     }
 
     /// Returns true if no viewers remain and the session can be torn down.
     public func releaseViewer() -> Bool {
-        let remaining = refCountLock.withLock { count -> Int in
-            count = max(0, count - 1)
-            return count
+        let remaining = refCountLock.withLock { () -> Int in
+            viewerCount = max(0, viewerCount - 1)
+            return viewerCount
         }
         if remaining == 0 {
             scanner.stopMasterScan()
@@ -101,7 +101,7 @@ public final class ScanSession: @unchecked Sendable {
 public final class ScanSessionManager: @unchecked Sendable {
     public static let shared = ScanSessionManager()
 
-    private let lock = OSAllocatedUnfairLock()
+    private let lock = NSLock()
     private var liveSessionsByRoot: [String: ScanSession] = [:]
 
     public func acquireSession(forPath rawPath: String) -> (session: ScanSession, initialFocusPath: String) {

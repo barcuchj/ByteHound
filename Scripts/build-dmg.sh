@@ -3,11 +3,10 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="1.0.0"
-ARCH="$(uname -m)"
 BUILD_DIR="$ROOT_DIR/build"
 APP_BUNDLE="$BUILD_DIR/ByteHound.app"
 DMG_STAGE="$BUILD_DIR/dmg_stage"
-DMG_OUT="$BUILD_DIR/ByteHound-${VERSION}-${ARCH}.dmg"
+DMG_OUT="$BUILD_DIR/ByteHound-${VERSION}-universal.dmg"
 
 # Ensure latest release app bundle exists
 "$ROOT_DIR/Scripts/build-app.sh"

@@ -1,5 +1,4 @@
 import Foundation
-import os
 
 public enum LogSeverity: String, Sendable {
     case info
@@ -35,7 +34,7 @@ public final class LogStore: @unchecked Sendable {
     public static let shared = LogStore()
     public static let didAppendNotification = Notification.Name("ByteHoundLogDidAppend")
 
-    private let lock = OSAllocatedUnfairLock()
+    private let lock = NSLock()
     private var _entries: [LogEntry] = []
     private var _hasPermissionErrors = false
     private var _suppressedPopup = false

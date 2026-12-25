@@ -1,6 +1,5 @@
 import Foundation
 import CoreServices
-import os
 
 /// Real-time macOS `FSEvents` watcher that keeps a `DiskTree` continuously synchronized
 /// with external file creations, modifications, renames, and deletions — triggering
@@ -11,7 +10,7 @@ public final class FSEventsMonitor: @unchecked Sendable {
     private let onUpdate: @Sendable () -> Void
 
     private let queue = DispatchQueue(label: "com.bytehound.fsevents", qos: .utility)
-    private let lock = OSAllocatedUnfairLock()
+    private let lock = NSLock()
     private var streamRef: FSEventStreamRef?
     private var _isRunning = false
 

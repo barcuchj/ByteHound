@@ -68,7 +68,7 @@ private struct ExportDialogView: View {
                     Label(L10n.tr("export.customize"), systemImage: "wrench")
                 }
                 .toggleStyle(.button)
-                .onChange(of: designMode) { _, enabled in
+                .onChange(of: designMode) { enabled in
                     if enabled && selectedChoice == Self.snapshotChoiceId {
                         if let first = profiles.first {
                             selectedChoice = first.id.uuidString
@@ -133,8 +133,8 @@ private struct ExportDialogView: View {
         }
         .padding(.bottom, 10)
         .onAppear { schedulePreview() }
-        .onChange(of: selectedChoice) { _, _ in schedulePreview() }
-        .onChange(of: profiles) { _, updated in
+        .onChange(of: selectedChoice) { _ in schedulePreview() }
+        .onChange(of: profiles) { updated in
             ConfigStore.shared.update { $0.exportProfiles = updated }
             schedulePreview()
         }
@@ -183,7 +183,7 @@ private struct ExportDialogView: View {
                     .disabled(profiles.count <= 1)
                 }
             }
-            .formStyle(.grouped)
+            .compatibleGroupedForm()
             .tabItem { Text(L10n.tr("export.tab.global")) }
 
             // Header

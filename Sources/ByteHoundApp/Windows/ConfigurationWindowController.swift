@@ -60,7 +60,7 @@ private struct ConfigurationView: View {
             .padding(12)
         }
         .frame(width: 620, height: 470)
-        .onChange(of: cfg) { _, newValue in
+        .onChange(of: cfg) { newValue in
             ConfigStore.shared.config = newValue
             (NSApp.delegate as? AppDelegate)?.rebuildMainMenu()
         }
@@ -96,7 +96,7 @@ private struct ConfigurationView: View {
             Toggle(L10n.tr("config.geometry.sort_items"), isOn: $cfg.sortItemsBySize)
             Toggle(L10n.tr("config.geometry.use_disk_size"), isOn: $cfg.useDiskSize)
         }
-        .formStyle(.grouped)
+        .compatibleGroupedForm()
     }
 
     // MARK: - 2. Animation
@@ -117,7 +117,7 @@ private struct ConfigurationView: View {
             Toggle(L10n.tr("config.animation.dynasmooth"), isOn: $cfg.dynaSmooth)
             Toggle(L10n.tr("config.animation.flashing"), isOn: $cfg.enableFlashing)
         }
-        .formStyle(.grouped)
+        .compatibleGroupedForm()
     }
 
     // MARK: - 3. Behavior & Language
@@ -144,7 +144,7 @@ private struct ConfigurationView: View {
             Toggle(L10n.tr("config.behavior.popup_log"), isOn: $cfg.popupLogConsoleOnEvent)
             Toggle(L10n.tr("config.behavior.log_warnings"), isOn: $cfg.logScanWarnings)
         }
-        .formStyle(.grouped)
+        .compatibleGroupedForm()
     }
 
     // MARK: - 4. Look
@@ -172,7 +172,7 @@ private struct ConfigurationView: View {
             Toggle(L10n.tr("config.look.mouse_trail"), isOn: $cfg.mouseTrail)
             Toggle(L10n.tr("config.look.filter_grayout"), isOn: $cfg.defaultFilterGrayOut)
         }
-        .formStyle(.grouped)
+        .compatibleGroupedForm()
     }
 
     // MARK: - 5. Styles (Flat Colors + File Classes)

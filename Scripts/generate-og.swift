@@ -129,7 +129,7 @@ ctx.strokePath()
 
 let subStyle = NSMutableParagraphStyle()
 subStyle.lineSpacing = 6
-("SpaceSniffer-style nested treemap\ndisk analyzer, native on Apple Silicon." as NSString).draw(
+("SpaceSniffer-style nested treemap\ndisk analyzer for Apple Silicon & Intel." as NSString).draw(
     in: CGRect(x: 64, y: 274, width: 550, height: 84),
     withAttributes: [
         .font: NSFont.systemFont(ofSize: 27, weight: .medium),
@@ -142,7 +142,7 @@ let bullets = [
     "• Fast cloud-safe getattrlistbulk scanner (iCloud / OneDrive safe)",
     "• Real-time FSEvents updates + single-line power filters",
     "• Built-in macOS safety advisor + Google path lookup",
-    "• 1.1 MB native Swift 6 app • English & Čeština"
+    "• 1.8 MB Universal 2 Swift app • macOS 12+ • EN & CS"
 ].joined(separator: "\n")
 let bStyle = NSMutableParagraphStyle()
 bStyle.lineSpacing = 8

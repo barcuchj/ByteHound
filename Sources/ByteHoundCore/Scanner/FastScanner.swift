@@ -1,6 +1,5 @@
 import Foundation
 import Darwin
-import os
 
 /// High-performance, cloud-safe macOS filesystem scanner powered by `getattrlistbulk`.
 ///
@@ -25,7 +24,7 @@ public final class FastScanner: @unchecked Sendable {
     private let tree: DiskTree
     private let configProvider: @Sendable () -> AppConfig
 
-    private let stateLock = OSAllocatedUnfairLock()
+    private let stateLock = NSLock()
     private var _isCancelled = false
     private var _isSubScanCancelled = false
     private var _masterRunning = false
@@ -152,7 +151,8 @@ public final class FastScanner: @unchecked Sendable {
         let condition = NSCondition()
         var queue: [WorkItem]
         var activeWorkers = 0
-        let notifyLock = OSAllocatedUnfairLock<CFAbsoluteTime>(initialState: CFAbsoluteTimeGetCurrent())
+        let notifyLock = NSLock()
+        var lastNotifyTime: CFAbsoluteTime = CFAbsoluteTimeGetCurrent()
 
         init(initial: WorkItem) {
             self.queue = [initial]
@@ -242,10 +242,10 @@ public final class FastScanner: @unchecked Sendable {
                     qState.condition.unlock()
 
                     // Throttle UI update pings to ~25 Hz max from scanner
-                    let shouldPing = qState.notifyLock.withLock { lastTime -> Bool in
+                    let shouldPing = qState.notifyLock.withLock { () -> Bool in
                         let now = CFAbsoluteTimeGetCurrent()
-                        if now - lastTime >= 0.04 {
-                            lastTime = now
+                        if now - qState.lastNotifyTime >= 0.04 {
+                            qState.lastNotifyTime = now
                             return true
                         }
                         return false

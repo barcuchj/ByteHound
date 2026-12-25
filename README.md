@@ -2,12 +2,12 @@
 
 **Find lost disk space the easy way — a free, open-source macOS treemap disk analyzer inspired by SpaceSniffer, and a zero-bloat alternative to CleanMyMac Space Lens and DaisyDisk.**
 
-[![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)](https://www.apple.com/macos/)
-[![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-Native-E8961E)](https://support.apple.com/en-us/116943)
+[![macOS 12+ (Monterey or later)](https://img.shields.io/badge/macOS-12%2B%20(Monterey%20or%20later)-000000?logo=apple&logoColor=white)](https://www.apple.com/macos/)
+[![Apple Silicon & Intel (Universal 2)](https://img.shields.io/badge/Universal%202-Apple%20Silicon%20%26%20Intel-E8961E)](https://support.apple.com/en-us/116943)
 [![Swift 6](https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white)](https://swift.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-7CB3E6.svg)](./LICENSE)
 
-**Website & Interactive Preview:** [barcuchj.github.io/ByteHound](https://barcuchj.github.io/ByteHound/) &bull; **Latest Download (`.dmg`):** [GitHub Releases](https://github.com/barcuchj/ByteHound/releases/latest)
+**Website & Interactive Preview:** [barcuchj.github.io/ByteHound](https://barcuchj.github.io/ByteHound/) &bull; **Latest Download (`.dmg`):** [`ByteHound-1.0.0-universal.dmg`](https://github.com/barcuchj/ByteHound/releases/latest/download/ByteHound-1.0.0-universal.dmg) (1.8 MB &bull; Universal 2) &bull; [All Releases](https://github.com/barcuchj/ByteHound/releases/latest)
 
 ByteHound brings the fast, interactive, nested-treemap workflow of classic **SpaceSniffer** to modern macOS—positioned cleanly as a free, open-source alternative to **CleanMyMac Space Lens** and **DaisyDisk** with zero subscription, zero background daemon, and zero telemetry. Written from scratch in **Swift 6** and **CoreGraphics**, it scans APFS volumes at native speed via `getattrlistbulk`, never accidentally downloads cloud-only files from iCloud/OneDrive/Google Drive, and watches your filesystem live with `FSEvents`.
 
@@ -38,7 +38,7 @@ ByteHound brings the fast, interactive, nested-treemap workflow of classic **Spa
 
 ---
 
-## SSD-Safe & Zero-Write Architecture (Apple Silicon Friendly)
+## SSD-Safe & Zero-Write Architecture (Apple Silicon & Intel Friendly)
 
 ByteHound is built to protect your Mac's internal SSD lifespan (TBW):
 
@@ -94,11 +94,11 @@ Combine multiple rules with `;` (semicolon). Prefix any term with `|` (pipe) to 
 
 ## Download & First Launch on macOS (No Paid Apple Certificate)
 
-Download the latest `ByteHound.dmg` from **[GitHub Releases](https://github.com/barcuchj/ByteHound/releases/latest)** (see the illustrated guide on [barcuchj.github.io/ByteHound](https://barcuchj.github.io/ByteHound/#first-launch)).
+Download the latest [`ByteHound-1.0.0-universal.dmg`](https://github.com/barcuchj/ByteHound/releases/latest/download/ByteHound-1.0.0-universal.dmg) (1.8 MB, Universal 2 for Apple Silicon `arm64` + Intel `x86_64`) from **[GitHub Releases](https://github.com/barcuchj/ByteHound/releases/latest)** (see the illustrated guide on [barcuchj.github.io/ByteHound](https://barcuchj.github.io/ByteHound/#first-launch)).
 
 Because ByteHound is a free, open-source project without a paid $99/yr Apple Developer ID certificate, macOS Gatekeeper will show a standard one-time warning on first launch:
 
-1. **Install:** Open `ByteHound.dmg` and drag `ByteHound.app` into your `Applications` folder.
+1. **Install:** Open `ByteHound-1.0.0-universal.dmg` and drag `ByteHound.app` into your `Applications` folder.
 2. **First Launch Dialog:** When macOS displays *"Apple could not verify ByteHound"* (normal for unsigned open-source Mac apps), click **Done** / **OK**.
 3. **Allow One-Time:** Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
 
@@ -116,7 +116,7 @@ xattr -dr com.apple.quarantine /Applications/ByteHound.app
 ## Build, Test & Run
 
 ### Requirements
-- **macOS 14.0 (Sonoma)** or later (optimized for Apple Silicon)
+- **macOS 12+ (Monterey or later)** — Universal 2 (`arm64` Apple Silicon + `x86_64` Intel)
 - **Xcode 16+** or Swift 6 toolchain (`swift --version` ≥ 6.0)
 
 ### Run Unit Tests
@@ -132,7 +132,7 @@ open build/ByteHound.app
 # Package a distributable drag-and-drop .dmg image
 ./Scripts/build-dmg.sh
 ```
-`Scripts/build-app.sh` compiles the release binary, copies localization resources, generates `AppIcon.icns`, writes `Info.plist` (registering `.bhs` snapshots and Finder Services), and ad-hoc signs `build/ByteHound.app`. `./Scripts/build-dmg.sh` packages `ByteHound.app` into a clean `.dmg` with an `Applications` shortcut.
+`Scripts/build-app.sh` compiles the Universal 2 release binary (`arm64` + `x86_64`), copies localization resources, generates `AppIcon.icns`, writes `Info.plist` (registering `.bhs` snapshots and Finder Services), and ad-hoc signs `build/ByteHound.app`. `./Scripts/build-dmg.sh` packages `ByteHound.app` into a clean `.dmg` (`ByteHound-1.0.0-universal.dmg`, 1.8 MB) with an `Applications` shortcut.
 
 ### Command Line Usage
 You can invoke the executable inside the app bundle (or `.build/release/ByteHound`) directly:
