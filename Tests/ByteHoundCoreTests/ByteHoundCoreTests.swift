@@ -769,5 +769,13 @@ final class ByteHoundCoreTests: XCTestCase {
         XCTAssertTrue(inactiveIds.contains("docker"))
         XCTAssertTrue(inactiveIds.contains("homebrew"))
         XCTAssertTrue(analysis.inactiveItems.allSatisfy { $0.estimatedBytes == 0 })
+
+        // Deleting .codex/tmp contents externally + calling reconcileMatchedSubtrees must immediately update tree & estimates!
+        try FileManager.default.removeItem(at: codexTmp.appendingPathComponent("blob.bin"))
+        let codexIds = analysis.actionableItems.first(where: { $0.id == "codex_tmp" })?.matchedPaths.map(\.nodeId) ?? []
+        let changed = CleanupAnalyzer.reconcileMatchedSubtrees(codexIds, in: tree)
+        XCTAssertTrue(changed)
+        let after = CleanupAnalyzer.analyze(tree: tree, focusNodeId: DiskTree.rootId, useDiskSize: false)
+        XCTAssertEqual(after.safeReclaimableBytes, 50_000)
     }
 }

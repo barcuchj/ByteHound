@@ -22,6 +22,7 @@ enum TerminalLauncher {
 
         var lines: [String] = [
             "#!/bin/zsh",
+            "setopt NULL_GLOB",
             "clear",
             "echo '============================================================'",
             "echo '  ByteHound — \(safeTitle)'",

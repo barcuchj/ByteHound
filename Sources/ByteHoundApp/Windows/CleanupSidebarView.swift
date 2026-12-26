@@ -43,6 +43,7 @@ final class CleanupViewModel: ObservableObject {
     var onHighlightNodes: ((Set<NodeID>, Set<NodeID>) -> Void)?
     var onZoomToFolderPath: ((String) -> Void)?
     var onAutoStretchSidebar: ((CGFloat, Bool) -> Void)?
+    var onFilesystemModified: (() -> Void)?
 
     private var didInitialAutoStretch = false
 
@@ -72,13 +73,24 @@ final class CleanupViewModel: ObservableObject {
         }
     }
 
-    func refresh(autoExpandTop: Bool = false) {
+    func refresh(autoExpandTop: Bool = false, reconcileDisk: Bool = false) {
         isAnalyzing = true
         let focusId = currentFocusNodeId?() ?? DiskTree.rootId
         let useDisk = ConfigStore.shared.config.useDiskSize
         let tree = session.tree
+        let scanner = session.scanner
+        let matchedNodeIds: [NodeID] = reconcileDisk
+            ? (result?.actionableItems.flatMap { $0.matchedPaths.map(\.nodeId) } ?? [])
+            : []
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var changed = false
+            if reconcileDisk && !tree.isSnapshot {
+                if !matchedNodeIds.isEmpty {
+                    changed = CleanupAnalyzer.reconcileMatchedSubtrees(matchedNodeIds, in: tree)
+                }
+                scanner?.refreshVolumeMetrics()
+            }
             let analysis = CleanupAnalyzer.analyze(tree: tree, focusNodeId: focusId, useDiskSize: useDisk)
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -90,6 +102,9 @@ final class CleanupViewModel: ObservableObject {
                 if !self.didInitialAutoStretch && !analysis.actionableItems.isEmpty {
                     self.didInitialAutoStretch = true
                     self.requestAutoStretch(allowToggleBack: false)
+                }
+                if changed || reconcileDisk {
+                    self.onFilesystemModified?()
                 }
                 self.syncMapHighlight()
             }
@@ -224,7 +239,7 @@ struct CleanupSidebarView: View {
             .help(L10n.tr("dup.tooltip.autostretch"))
 
             Button {
-                vm.refresh(autoExpandTop: false)
+                vm.refresh(autoExpandTop: false, reconcileDisk: true)
             } label: {
                 Image(systemName: "arrow.clockwise")
             }
@@ -669,7 +684,7 @@ struct CleanupSidebarView: View {
             vm.showInactiveRules.toggle()
         }
         Button(L10n.tr("cleanup.refresh")) {
-            vm.refresh(autoExpandTop: false)
+            vm.refresh(autoExpandTop: false, reconcileDisk: true)
         }
         Button(L10n.tr("dup.menu.autostretch")) {
             vm.requestAutoStretch()

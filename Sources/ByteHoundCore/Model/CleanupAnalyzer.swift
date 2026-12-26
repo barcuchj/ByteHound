@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 public enum CleanupCategory: String, CaseIterable, Sendable {
     case macos
@@ -146,7 +147,7 @@ public enum CleanupAnalyzer {
                 safety: .safeToClean,
                 summaryKey: "advisor.chrome_codesign",
                 commands: [
-                    PathCleanupCommand(title: L10n.tr("cmd.chrome_codesign"), command: "rm -rf /private/var/folders/*/*/C/com.google.Chrome.code_sign_clone/*")
+                    PathCleanupCommand(title: L10n.tr("cmd.chrome_codesign"), command: "rm -rf /private/var/folders/*/*/*/com.google.Chrome.code_sign_clone/*")
                 ],
                 systemSettingsURL: nil,
                 isUnknownSpace: false,
@@ -841,5 +842,77 @@ public enum CleanupAnalyzer {
             reviewReclaimableBytes: reviewTotal,
             elapsedSeconds: CFAbsoluteTimeGetCurrent() - start
         )
+    }
+
+    /// Live-checks previously matched cleanup subtrees via `lstat` outside the lock, pruning deleted files/folders
+    /// and updating shrunk files (such as `Docker.raw`) in `DiskTree` so both the treemap and Smart Cleanup
+    /// reflect external Terminal cleanups immediately even before FSEvents catches up.
+    public static func reconcileMatchedSubtrees(_ nodeIds: [NodeID], in tree: DiskTree) -> Bool {
+        guard !nodeIds.isEmpty, !tree.isSnapshot else { return false }
+
+        var missingTopLevel: [NodeID] = []
+        var resizedFiles: [(NodeID, UInt64, UInt64)] = []
+
+        // Snapshot (nodeId, path, isDir, oldDisk, oldLogical) top-down under read lock
+        let entries: [(nodeId: NodeID, parentId: NodeID, path: String, isDir: Bool, oldDisk: UInt64, oldLogical: UInt64)] = tree.withReadLock {
+            var out: [(NodeID, NodeID, String, Bool, UInt64, UInt64)] = []
+            var visited: Set<NodeID> = []
+            var queue: [NodeID] = nodeIds
+
+            var head = 0
+            while head < queue.count {
+                let nid = queue[head]
+                head += 1
+                guard tree.isValidUnlocked(nid), visited.insert(nid).inserted else { continue }
+                let rec = tree.nodes[Int(nid)]
+                if rec.isDeleted { continue }
+                out.append((nid, rec.parent, tree.fullPathUnlocked(of: nid), rec.isDirectory, rec.diskSize, rec.logicalSize))
+                if rec.isDirectory {
+                    var ch = rec.firstChild
+                    while ch != .invalid {
+                        queue.append(ch)
+                        ch = tree.nodes[Int(ch)].nextSibling
+                    }
+                }
+            }
+            return out
+        }
+
+        // Perform live `lstat` outside the tree lock; skip descendants of already-missing directories!
+        var deletedSubtreeRoots: Set<NodeID> = []
+        for entry in entries {
+            if deletedSubtreeRoots.contains(entry.parentId) {
+                deletedSubtreeRoots.insert(entry.nodeId)
+                continue
+            }
+            var st = stat()
+            if lstat(entry.path, &st) != 0 {
+                missingTopLevel.append(entry.nodeId)
+                deletedSubtreeRoots.insert(entry.nodeId)
+            } else if !entry.isDir && (st.st_mode & S_IFMT) == S_IFREG {
+                let newLogical = UInt64(max(0, st.st_size))
+                let isDataless = (st.st_flags & 0x4000_0000) != 0
+                let newDisk = isDataless ? 0 : UInt64(max(0, Int64(st.st_blocks) * 512))
+                if newDisk != entry.oldDisk || newLogical != entry.oldLogical {
+                    resizedFiles.append((entry.nodeId, newDisk, newLogical))
+                }
+            }
+        }
+
+        guard !missingTopLevel.isEmpty || !resizedFiles.isEmpty else { return false }
+
+        tree.withWriteLock {
+            for nid in missingTopLevel {
+                if tree.isValidUnlocked(nid) {
+                    tree.removeNodeUnlocked(nid, blinkDuration: 0.6)
+                }
+            }
+            for (nid, newDisk, newLogical) in resizedFiles {
+                if tree.isValidUnlocked(nid) && !tree.isDirectoryUnlocked(nid) {
+                    tree.updateFileSizesUnlocked(nid, newDiskSize: newDisk, newLogicalSize: newLogical, blinkDuration: 0.6)
+                }
+            }
+        }
+        return true
     }
 }

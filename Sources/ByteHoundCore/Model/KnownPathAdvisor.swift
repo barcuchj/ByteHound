@@ -86,7 +86,16 @@ public enum KnownPathAdvisor {
         // MARK: 1. Specific macOS / Apple / Xcode Hogs
 
         if lower.contains("com.google.chrome.code_sign_clone") {
-            return PathAdvice(safety: .safeToClean, summary: L10n.tr("advisor.chrome_codesign"))
+            return PathAdvice(
+                safety: .safeToClean,
+                summary: L10n.tr("advisor.chrome_codesign"),
+                cleanupCommands: [
+                    PathCleanupCommand(
+                        title: L10n.tr("cmd.chrome_codesign"),
+                        command: "rm -rf /private/var/folders/*/*/*/com.google.Chrome.code_sign_clone/*"
+                    )
+                ]
+            )
         }
 
         if lower.contains("/coresimulator/devices")

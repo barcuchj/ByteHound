@@ -1037,6 +1037,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
         cleanupViewModel.onAutoStretchSidebar = { [weak self] idealWidth, allowToggleBack in
             self?.autoStretchRightSidebar(idealWidth: idealWidth, allowToggleBack: allowToggleBack)
         }
+        cleanupViewModel.onFilesystemModified = { [weak self] in
+            guard let self else { return }
+            self.session.scanner.refreshVolumeMetrics()
+            self.forceRelayout = true
+            self.scheduleLayout(force: true)
+        }
     }
 
     private func setDuplicateMapHighlight(_ enabled: Bool) {
