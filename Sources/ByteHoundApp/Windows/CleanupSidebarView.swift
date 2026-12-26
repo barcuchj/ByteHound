@@ -36,6 +36,9 @@ final class CleanupViewModel: ObservableObject {
     @Published var showOnlyCallable: Bool = false
     @Published var expandedRuleIds: Set<String> = []
     @Published var activeRuleId: String?
+    @Published var secondaryHighlightedRuleIds: Set<String> = []
+    @Published var scrollTargetRuleId: String?
+    @Published var scrollNonce: Int = 0
     @Published var statusMessage: String?
 
     var currentFocusNodeId: (() -> NodeID)?
@@ -143,7 +146,63 @@ final class CleanupViewModel: ObservableObject {
 
     func focusRule(_ ruleId: String) {
         activeRuleId = ruleId
+        secondaryHighlightedRuleIds.removeAll()
         syncMapHighlight()
+    }
+
+    /// Highlights the Time Machine Local Snapshots (Unknown Space) rule in blue when the user clicks Unknown Space on the treemap.
+    func highlightUnknownSpaceRule() {
+        guard let result,
+              let rule = result.items.first(where: { $0.isUnknownSpaceRule }) else {
+            activeRuleId = nil
+            secondaryHighlightedRuleIds.removeAll()
+            return
+        }
+        activeRuleId = rule.id
+        secondaryHighlightedRuleIds.removeAll()
+        scrollTargetRuleId = rule.id
+        scrollNonce &+= 1
+    }
+
+    /// Highlights all Cleanup rules affecting a clicked folder on the treemap:
+    /// - Largest matching rule -> blue primary highlight (`activeRuleId`) + smooth scroll into view
+    /// - Additional matching rules -> yellow secondary highlight (`secondaryHighlightedRuleIds`)
+    func highlightRules(forFolderPath folderPath: String?) {
+        guard result != nil, let folderPath, !folderPath.isEmpty else {
+            activeRuleId = nil
+            secondaryHighlightedRuleIds.removeAll()
+            return
+        }
+
+        let prefix = folderPath == "/" ? "/" : folderPath + "/"
+        var matched: [(ruleId: String, bytesInFolder: UInt64)] = []
+
+        for rule in filteredActiveItems {
+            var bytesInside: UInt64 = 0
+            for m in rule.matchedPaths {
+                if m.path == folderPath || m.path.hasPrefix(prefix) || folderPath.hasPrefix(m.path + "/") {
+                    bytesInside &+= m.sizeBytes
+                }
+            }
+            if bytesInside > 0 {
+                matched.append((rule.id, bytesInside))
+            }
+        }
+
+        guard !matched.isEmpty else {
+            activeRuleId = nil
+            secondaryHighlightedRuleIds.removeAll()
+            return
+        }
+
+        matched.sort { $0.bytesInFolder > $1.bytesInFolder }
+        let primary = matched[0].ruleId
+        let secondary = Set(matched.dropFirst().map(\.ruleId))
+
+        activeRuleId = primary
+        secondaryHighlightedRuleIds = secondary
+        scrollTargetRuleId = primary
+        scrollNonce &+= 1
     }
 
     func expandAll() {
@@ -412,31 +471,42 @@ struct CleanupSidebarView: View {
                     Spacer()
                 }
             } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 6) {
-                        ForEach(active) { item in
-                            ruleCard(item, isInactive: false)
-                        }
-
-                        if !inactive.isEmpty {
-                            HStack(spacing: 6) {
-                                Text(L10n.tr("cleanup.section.nothing_to_clean", inactive.count))
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundColor(.secondary)
-                                Rectangle()
-                                    .fill(Color.gray.opacity(0.25))
-                                    .frame(height: 1)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 6) {
+                            ForEach(active) { item in
+                                ruleCard(item, isInactive: false)
+                                    .id(item.id)
                             }
-                            .padding(.top, active.isEmpty ? 2 : 10)
-                            .padding(.bottom, 2)
-                            .padding(.horizontal, 2)
 
-                            ForEach(inactive) { item in
-                                ruleCard(item, isInactive: true)
+                            if !inactive.isEmpty {
+                                HStack(spacing: 6) {
+                                    Text(L10n.tr("cleanup.section.nothing_to_clean", inactive.count))
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundColor(.secondary)
+                                    Rectangle()
+                                        .fill(Color.gray.opacity(0.25))
+                                        .frame(height: 1)
+                                }
+                                .padding(.top, active.isEmpty ? 2 : 10)
+                                .padding(.bottom, 2)
+                                .padding(.horizontal, 2)
+
+                                ForEach(inactive) { item in
+                                    ruleCard(item, isInactive: true)
+                                        .id(item.id)
+                                }
+                            }
+                        }
+                        .padding(8)
+                    }
+                    .onChange(of: vm.scrollNonce) { _ in
+                        if let target = vm.scrollTargetRuleId {
+                            withAnimation(.easeInOut(duration: 0.22)) {
+                                proxy.scrollTo(target, anchor: .center)
                             }
                         }
                     }
-                    .padding(8)
                 }
             }
         }
@@ -444,7 +514,8 @@ struct CleanupSidebarView: View {
 
     private func ruleCard(_ item: CleanupRuleReport, isInactive: Bool) -> some View {
         let isExpanded = vm.expandedRuleIds.contains(item.id)
-        let isActive = vm.activeRuleId == item.id
+        let isPrimary = vm.activeRuleId == item.id
+        let isSecondary = !isPrimary && vm.secondaryHighlightedRuleIds.contains(item.id)
         let tint: Color = item.safety == .safeToClean ? .green : .orange
 
         return VStack(alignment: .leading, spacing: 0) {
@@ -642,11 +713,20 @@ struct CleanupSidebarView: View {
                 .background((isInactive ? Color.gray : tint).opacity(0.07))
             }
         }
-        .background(Color(nsColor: .controlBackgroundColor))
+        .background(
+            isPrimary
+                ? Color.accentColor.opacity(0.10)
+                : (isSecondary ? Color.yellow.opacity(0.09) : Color(nsColor: .controlBackgroundColor))
+        )
         .cornerRadius(6)
         .overlay(
             RoundedRectangle(cornerRadius: 6)
-                .stroke(isActive ? Color.accentColor : Color.gray.opacity(isInactive ? 0.16 : 0.28), lineWidth: isActive ? 1.5 : 0.75)
+                .stroke(
+                    isPrimary
+                        ? Color.accentColor
+                        : (isSecondary ? Color.yellow.opacity(0.85) : Color.gray.opacity(isInactive ? 0.16 : 0.28)),
+                    lineWidth: (isPrimary || isSecondary) ? 1.6 : 0.75
+                )
         )
         .opacity(isInactive ? 0.50 : 1.0)
         .contextMenu {

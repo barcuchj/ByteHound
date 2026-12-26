@@ -5,6 +5,7 @@ import ByteHoundCore
 @MainActor
 protocol TreemapViewDelegate: AnyObject {
     func treemapView(_ view: TreemapNSView, didSelectNode nodeId: NodeID?)
+    func treemapViewDidSelectUnknownSpace(_ view: TreemapNSView)
     func treemapView(_ view: TreemapNSView, didHoverNode nodeId: NodeID?, rect: TreemapRect?)
     func treemapView(_ view: TreemapNSView, didRequestZoomInto nodeId: NodeID)
     func treemapViewDidRequestBack(_ view: TreemapNSView)
@@ -790,7 +791,21 @@ final class TreemapNSView: NSView, @preconcurrency QLPreviewPanelDataSource, QLP
         tooltipVisible = false
         tooltipDelayTimer?.invalidate()
 
-        guard let hit = hitTestRect(at: pt), let nodeId = hit.nodeId else {
+        guard let hit = hitTestRect(at: pt) else {
+            selectedNodeId = nil
+            delegate?.treemapView(self, didSelectNode: nil)
+            needsDisplay = true
+            return
+        }
+
+        if hit.kind == .unknownSpace {
+            selectedNodeId = nil
+            delegate?.treemapViewDidSelectUnknownSpace(self)
+            needsDisplay = true
+            return
+        }
+
+        guard let nodeId = hit.nodeId else {
             selectedNodeId = nil
             delegate?.treemapView(self, didSelectNode: nil)
             needsDisplay = true

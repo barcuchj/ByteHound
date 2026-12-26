@@ -1153,14 +1153,38 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
 
     // MARK: - TreemapViewDelegate
 
+    func treemapViewDidSelectUnknownSpace(_ view: TreemapNSView) {
+        selectedNodeId = nil
+        forceRelayout = true
+        scheduleLayout(force: true)
+
+        if rightSidebarMode == .cleanup {
+            cleanupViewModel.highlightUnknownSpaceRule()
+        }
+    }
+
     func treemapView(_ view: TreemapNSView, didSelectNode nodeId: NodeID?) {
         selectedNodeId = nodeId
         forceRelayout = true
         scheduleLayout(force: true)
 
+        // When Smart Cleanup sidebar is open, highlight all cleanup rules inside the clicked folder
+        // (largest in blue + smooth scroll, additional related rules in yellow)!
+        if rightSidebarMode == .cleanup {
+            if let nodeId, nodeId != DiskTree.rootId {
+                let clickedPath: String? = session.tree.withReadLock {
+                    guard session.tree.isValidUnlocked(nodeId) else { return nil }
+                    return session.tree.fullPathUnlocked(of: nodeId)
+                }
+                cleanupViewModel.highlightRules(forFolderPath: clickedPath)
+            } else {
+                cleanupViewModel.highlightRules(forFolderPath: nil)
+            }
+        }
+
         // When duplicates are available and the user clicks a folder containing duplicates,
         // automatically open the right sidebar filtered to that folder!
-        if let nodeId, session.duplicateResult != nil {
+        if let nodeId, session.duplicateResult != nil, rightSidebarMode != .cleanup {
             let folderInfo: (path: String, name: String, isDir: Bool)? = session.tree.withReadLock {
                 guard session.tree.isValidUnlocked(nodeId) else { return nil }
                 return (
