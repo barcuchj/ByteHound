@@ -1407,6 +1407,15 @@ struct DuplicatesSidebarView: View {
                         .padding(.vertical, 3)
                         .background(Color(nsColor: .textBackgroundColor).opacity(0.75))
                         .cornerRadius(4)
+                        .contentShape(Rectangle())
+                        .contextMenu {
+                            Button("\(L10n.tr("dup.tooltip.copy_cmd")): \(cmd.title)") {
+                                TerminalLauncher.copyCommand(cmd.command)
+                            }
+                            Button("\(L10n.tr("dup.tooltip.run_terminal")): \(cmd.title)") {
+                                TerminalLauncher.openInTerminal(cmd)
+                            }
+                        }
                     }
 
                     if let settingsURL = advice.systemSettingsURL {

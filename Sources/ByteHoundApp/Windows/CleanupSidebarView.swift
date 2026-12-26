@@ -519,6 +519,19 @@ struct CleanupSidebarView: View {
                                 .padding(.vertical, 4)
                                 .background(Color(nsColor: .textBackgroundColor).opacity(0.75))
                                 .cornerRadius(4)
+                                .contentShape(Rectangle())
+                                .contextMenu {
+                                    Button("\(L10n.tr("dup.tooltip.copy_cmd")): \(cmd.title)") {
+                                        vm.copyCommand(cmd)
+                                    }
+                                    if !isInactive || cmd.isReadOnly {
+                                        Button("\(L10n.tr("dup.tooltip.run_terminal")): \(cmd.title)") {
+                                            vm.runCommand(cmd)
+                                        }
+                                    }
+                                    Divider()
+                                    panelContextMenuItems
+                                }
                             }
                         }
                     }
@@ -589,13 +602,27 @@ struct CleanupSidebarView: View {
             Button(isExpanded ? L10n.tr("dup.menu.collapse_group") : L10n.tr("dup.menu.expand_group")) {
                 vm.toggleExpanded(item.id)
             }
-            if let firstCmd = item.commands.first {
-                Button(L10n.tr("dup.tooltip.copy_cmd")) {
-                    vm.copyCommand(firstCmd)
+            if item.commands.count == 1, let onlyCmd = item.commands.first {
+                Button("\(L10n.tr("dup.tooltip.copy_cmd")): \(onlyCmd.title)") {
+                    vm.copyCommand(onlyCmd)
                 }
-                if !isInactive || firstCmd.isReadOnly {
-                    Button(L10n.tr("dup.tooltip.run_terminal")) {
-                        vm.runCommand(firstCmd)
+                if !isInactive || onlyCmd.isReadOnly {
+                    Button("\(L10n.tr("dup.tooltip.run_terminal")): \(onlyCmd.title)") {
+                        vm.runCommand(onlyCmd)
+                    }
+                }
+            } else if item.commands.count > 1 {
+                Menu(L10n.tr("dup.tooltip.copy_cmd")) {
+                    ForEach(item.commands) { cmd in
+                        Button(cmd.title) { vm.copyCommand(cmd) }
+                    }
+                }
+                let runnable = item.commands.filter { !isInactive || $0.isReadOnly }
+                if !runnable.isEmpty {
+                    Menu(L10n.tr("dup.tooltip.run_terminal")) {
+                        ForEach(runnable) { cmd in
+                            Button(cmd.title) { vm.runCommand(cmd) }
+                        }
                     }
                 }
             }
