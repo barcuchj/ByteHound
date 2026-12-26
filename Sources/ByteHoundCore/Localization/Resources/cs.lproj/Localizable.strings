@@ -391,3 +391,10 @@
 "dup.pending.updated_order" = "Aktualizované výsledky připraveny";
 "dup.pending.refresh" = "Aktualizovat";
 "dup.action.wait_scan" = "Počkejte na dokončení skenu (nebo klikněte Přeskočit složky)";
+"dup.menu.expand_all" = "Rozbalit vše";
+"dup.menu.collapse_all" = "Sbalit vše";
+"dup.menu.expand_group" = "Rozbalit skupinu";
+"dup.menu.collapse_group" = "Sbalit skupinu";
+"dup.menu.highlight_group" = "Zvýraznit na mapě";
+"dup.menu.copy_name" = "Kopírovat název";
+"dup.menu.autostretch" = "Automaticky roztáhnout panel";

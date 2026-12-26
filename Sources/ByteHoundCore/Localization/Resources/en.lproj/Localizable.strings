@@ -391,3 +391,10 @@
 "dup.pending.updated_order" = "Updated results ready";
 "dup.pending.refresh" = "Refresh";
 "dup.action.wait_scan" = "Wait for scan to finish (or click Skip Folders)";
+"dup.menu.expand_all" = "Expand All";
+"dup.menu.collapse_all" = "Collapse All";
+"dup.menu.expand_group" = "Expand Group";
+"dup.menu.collapse_group" = "Collapse Group";
+"dup.menu.highlight_group" = "Highlight on Map";
+"dup.menu.copy_name" = "Copy Name";
+"dup.menu.autostretch" = "Auto-Fit Sidebar Width";

@@ -463,7 +463,28 @@ final class DuplicatesViewModel: ObservableObject {
         focusGroup(groupId)
     }
 
+    func expandAll() {
+        if isScanning { hasUserInteractedDuringScan = true }
+        switch activeTab {
+        case .files:
+            expandedGroupIds.formUnion(visibleFileGroups.map(\.id))
+        case .folders:
+            expandedGroupIds.formUnion(visibleFolderGroups.map(\.id))
+        }
+    }
+
+    func collapseAll() {
+        if isScanning { hasUserInteractedDuringScan = true }
+        switch activeTab {
+        case .files:
+            expandedGroupIds.subtract(visibleFileGroups.map(\.id))
+        case .folders:
+            expandedGroupIds.subtract(visibleFolderGroups.map(\.id))
+        }
+    }
+
     func focusGroup(_ groupId: String) {
+        if isScanning { hasUserInteractedDuringScan = true }
         activeGroupId = groupId
         syncMapHighlightForActiveGroup()
     }
@@ -794,6 +815,9 @@ struct DuplicatesSidebarView: View {
                         .onHover { hovering in
                             vm.setPointerOverList(hovering)
                         }
+                        .contextMenu {
+                            panelContextMenuItems
+                        }
 
                     if vm.hasPendingListUpdate {
                         pendingUpdatePill
@@ -815,6 +839,9 @@ struct DuplicatesSidebarView: View {
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
+        .contextMenu {
+            panelContextMenuItems
+        }
     }
 
     // MARK: - Header & Options
@@ -869,6 +896,46 @@ struct DuplicatesSidebarView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
+        .contextMenu {
+            panelContextMenuItems
+        }
+    }
+
+    @ViewBuilder
+    private var panelContextMenuItems: some View {
+        let hasGroups = vm.activeTab == .files ? !vm.visibleFileGroups.isEmpty : !vm.visibleFolderGroups.isEmpty
+        Button(L10n.tr("dup.menu.expand_all")) {
+            vm.expandAll()
+        }
+        .disabled(!hasGroups)
+
+        Button(L10n.tr("dup.menu.collapse_all")) {
+            vm.collapseAll()
+        }
+        .disabled(vm.expandedGroupIds.isEmpty)
+
+        Divider()
+
+        Menu(L10n.tr("dup.smart_select")) {
+            Button(L10n.tr("dup.smart.keep_oldest")) { vm.applySmartSelect(.keepOldest) }
+            Button(L10n.tr("dup.smart.keep_newest")) { vm.applySmartSelect(.keepNewest) }
+            Button(L10n.tr("dup.smart.keep_shortest")) { vm.applySmartSelect(.keepShortestPath) }
+            Button(L10n.tr("dup.smart.outside_downloads")) { vm.applySmartSelect(.preferOutsideDownloads) }
+            Divider()
+            Button(L10n.tr("dup.clear_selection")) { vm.clearSelection() }
+        }
+        .disabled(!hasGroups)
+
+        Button(L10n.tr("dup.clear_selection")) {
+            vm.clearSelection()
+        }
+        .disabled(vm.activeTab == .files ? vm.selectedFileCount == 0 : vm.selectedFolderCount == 0)
+
+        Divider()
+
+        Button(L10n.tr("dup.menu.autostretch")) {
+            vm.requestAutoStretch()
+        }
     }
 
     private var optionsPanel: some View {
@@ -1184,41 +1251,52 @@ struct DuplicatesSidebarView: View {
         let groupAdvice = primaryItem.flatMap { KnownPathAdvisor.advice(forPath: $0.path) }
 
         return VStack(alignment: .leading, spacing: 0) {
-            // Group Header
-            HStack(alignment: .top, spacing: 6) {
+            // Group Header:
+            // - Single-click chevron (▸/▾) -> expand/collapse immediately
+            // - Single-click header body   -> highlight group on treemap (no collapse/expand!)
+            // - Double-click header body   -> expand/collapse + highlight on treemap
+            HStack(alignment: .top, spacing: 4) {
                 Button {
                     vm.toggleExpanded(group.id)
                 } label: {
-                    HStack(alignment: .top, spacing: 6) {
-                        Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                            .frame(width: 10)
-                            .padding(.top, 3)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(primaryItem?.name ?? group.sha256)
-                                .font(.system(size: 12, weight: .semibold))
-                                .lineLimit(2)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .help(primaryItem?.name ?? "")
-                            HStack(spacing: 6) {
-                                Text(L10n.tr("dup.copies_count", group.items.count, L10n.formatBytes(group.reclaimableBytes)))
-                                    .font(.caption2)
-                                    .foregroundColor(.secondary)
-                                if let advice = groupAdvice {
-                                    safetyBadge(advice.safety, tooltip: advice.summary)
-                                }
-                            }
-                        }
-                        Spacer(minLength: 6)
-                        Text(L10n.formatBytes(group.fileSize))
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
-                            .foregroundColor(.primary)
-                            .fixedSize()
-                    }
-                    .contentShape(Rectangle())
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(.secondary)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .help(isExpanded ? L10n.tr("dup.menu.collapse_group") : L10n.tr("dup.menu.expand_group"))
+
+                HStack(alignment: .top, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(primaryItem?.name ?? group.sha256)
+                            .font(.system(size: 12, weight: .semibold))
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .help(primaryItem?.name ?? "")
+                        HStack(spacing: 6) {
+                            Text(L10n.tr("dup.copies_count", group.items.count, L10n.formatBytes(group.reclaimableBytes)))
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                            if let advice = groupAdvice {
+                                safetyBadge(advice.safety, tooltip: advice.summary)
+                            }
+                        }
+                    }
+                    Spacer(minLength: 6)
+                    Text(L10n.formatBytes(group.fileSize))
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundColor(.primary)
+                        .fixedSize()
+                }
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) {
+                    vm.toggleExpanded(group.id)
+                }
+                .onTapGesture(count: 1) {
+                    vm.focusGroup(group.id)
+                }
 
                 if let item = primaryItem {
                     Button {
@@ -1256,6 +1334,25 @@ struct DuplicatesSidebarView: View {
             RoundedRectangle(cornerRadius: 6)
                 .stroke(isActive ? Color.accentColor : Color.gray.opacity(0.25), lineWidth: isActive ? 1.5 : 0.75)
         )
+        .contextMenu {
+            Button(isExpanded ? L10n.tr("dup.menu.collapse_group") : L10n.tr("dup.menu.expand_group")) {
+                vm.toggleExpanded(group.id)
+            }
+            Button(L10n.tr("dup.menu.highlight_group")) {
+                vm.focusGroup(group.id)
+            }
+            if let item = primaryItem {
+                Button(L10n.tr("dup.menu.copy_name")) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(item.name, forType: .string)
+                }
+                Button(L10n.tr("dup.tooltip.google")) {
+                    vm.searchGoogle(forPath: item.path, name: item.name)
+                }
+            }
+            Divider()
+            panelContextMenuItems
+        }
     }
 
     private func safetyTint(_ level: PathSafetyLevel) -> Color {
@@ -1446,42 +1543,50 @@ struct DuplicatesSidebarView: View {
         let groupAdvice = primaryItem.flatMap { KnownPathAdvisor.advice(forPath: $0.path) }
 
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 6) {
+            HStack(alignment: .top, spacing: 4) {
                 Button {
                     vm.toggleExpanded(group.id)
                 } label: {
-                    HStack(alignment: .top, spacing: 6) {
-                        Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                            .frame(width: 10)
-                            .padding(.top, 3)
-                        Image(systemName: "folder.fill")
-                            .foregroundColor(.orange)
-                            .font(.caption)
-                            .padding(.top, 2)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(primaryItem?.name ?? "Folder")
-                                .font(.system(size: 12, weight: .semibold))
-                                .lineLimit(2)
-                                .fixedSize(horizontal: false, vertical: true)
-                            HStack(spacing: 6) {
-                                Text(L10n.tr("dup.folder_meta", group.fileCount, group.items.count, L10n.formatBytes(group.wastedBytes)))
-                                    .font(.caption2)
-                                    .foregroundColor(.secondary)
-                                if let advice = groupAdvice {
-                                    safetyBadge(advice.safety, tooltip: advice.summary)
-                                }
-                            }
-                        }
-                        Spacer(minLength: 6)
-                        Text(L10n.formatBytes(group.totalSize))
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
-                            .fixedSize()
-                    }
-                    .contentShape(Rectangle())
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(.secondary)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .help(isExpanded ? L10n.tr("dup.menu.collapse_group") : L10n.tr("dup.menu.expand_group"))
+
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "folder.fill")
+                        .foregroundColor(.orange)
+                        .font(.caption)
+                        .padding(.top, 2)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(primaryItem?.name ?? "Folder")
+                            .font(.system(size: 12, weight: .semibold))
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 6) {
+                            Text(L10n.tr("dup.folder_meta", group.fileCount, group.items.count, L10n.formatBytes(group.wastedBytes)))
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                            if let advice = groupAdvice {
+                                safetyBadge(advice.safety, tooltip: advice.summary)
+                            }
+                        }
+                    }
+                    Spacer(minLength: 6)
+                    Text(L10n.formatBytes(group.totalSize))
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .fixedSize()
+                }
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) {
+                    vm.toggleExpanded(group.id)
+                }
+                .onTapGesture(count: 1) {
+                    vm.focusGroup(group.id)
+                }
 
                 if let item = primaryItem {
                     Button {
@@ -1579,6 +1684,25 @@ struct DuplicatesSidebarView: View {
             RoundedRectangle(cornerRadius: 6)
                 .stroke(isActive ? Color.accentColor : Color.gray.opacity(0.25), lineWidth: isActive ? 1.5 : 0.75)
         )
+        .contextMenu {
+            Button(isExpanded ? L10n.tr("dup.menu.collapse_group") : L10n.tr("dup.menu.expand_group")) {
+                vm.toggleExpanded(group.id)
+            }
+            Button(L10n.tr("dup.menu.highlight_group")) {
+                vm.focusGroup(group.id)
+            }
+            if let item = primaryItem {
+                Button(L10n.tr("dup.menu.copy_name")) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(item.name, forType: .string)
+                }
+                Button(L10n.tr("dup.tooltip.google")) {
+                    vm.searchGoogle(forPath: item.path, name: item.name)
+                }
+            }
+            Divider()
+            panelContextMenuItems
+        }
     }
 
     // MARK: - Bottom Action Bar
