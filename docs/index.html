@@ -1555,30 +1555,36 @@
     <section class="block" id="walkthrough">
       <div class="container">
         <div class="section-head">
-          <h2>See DynaZoom, Duplicate Finder &amp; Smart Cleanup in Action</h2>
-          <p>Switch from classic SpaceSniffer tones to File Classes (<code>⌘T</code>), open the resizable <strong>Duplicates</strong> sidebar (<code>⌘D</code>) with zero-loss APFS Clone deduplication and official CLI cleanup strips, or isolate huge files with Gray-Out filtering (<code>⌘G</code>).</p>
+          <h2>Full Walkthrough: Launch, DynaZoom, File Classes, APFS Duplicates &amp; Smart Cleanup</h2>
+          <p>Watch ByteHound go from cold launch to live <code>getattrlistbulk</code> scan, smooth DynaZoom, File Classes (<code>⌘T</code>) &amp; Gray-Out filtering, zero-loss APFS Clone deduplication (<code>⌘D</code>), and the Smart Cleanup CLI advisor (<code>⇧⌘D</code>) in 24 seconds.</p>
         </div>
-        <div style="display: grid; gap: 1.5rem; max-width: 960px; margin: 0 auto;">
+        <div style="display: grid; gap: 1.25rem; max-width: 980px; margin: 0 auto;">
           <figure style="margin: 0;">
-            <img
-              src="screenshots/duplicates-advisor.png"
-              alt="ByteHound v1.1.0 showing the nested treemap alongside the resizable Duplicates sidebar with Safe to Clean badges, official Terminal cleanup commands for Xcode and AI coding tools, and zero-loss APFS Clone deduplication"
+            <video
+              id="bh-walkthrough-video"
+              autoplay
+              loop
+              muted
+              playsinline
+              controls
+              preload="metadata"
+              poster="screenshots/duplicates-advisor.png"
               width="1280"
               height="760"
-              loading="lazy"
-              style="display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--border); box-shadow: var(--shadow);"
+              style="display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--border); box-shadow: var(--shadow); background: #141210;"
             >
+              <source src="screenshots/bytehound-walkthrough.webm" type="video/webm">
+              <source src="screenshots/bytehound-walkthrough.mp4" type="video/mp4">
+              <img src="screenshots/bytehound-demo.gif" alt="ByteHound v1.1.0 full walkthrough demo" width="960" height="570">
+            </video>
           </figure>
-          <figure style="margin: 0;">
-            <img
-              src="screenshots/bytehound-demo.gif"
-              alt="ByteHound animated walkthrough showing File Classes color mode, DynaZoom in and out, Gray-Out single-line filtering, and the macOS Path Safety Advisor tooltip"
-              width="960"
-              height="600"
-              loading="lazy"
-              style="display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--border); box-shadow: var(--shadow);"
-            >
-          </figure>
+          <div style="display: flex; flex-wrap: wrap; gap: 0.45rem; justify-content: center; align-items: center;" aria-label="Video chapters">
+            <button type="button" class="preset-chip video-chapter" data-seek="0">1. Launch &amp; Live Scan</button>
+            <button type="button" class="preset-chip video-chapter" data-seek="3.8">2. DynaZoom</button>
+            <button type="button" class="preset-chip video-chapter" data-seek="8.2">3. File Classes &amp; Filter</button>
+            <button type="button" class="preset-chip video-chapter" data-seek="12.3">4. Duplicates &amp; APFS Clones</button>
+            <button type="button" class="preset-chip video-chapter" data-seek="18.3">5. Smart Cleanup &amp; CLI</button>
+          </div>
         </div>
       </div>
     </section>
@@ -2583,6 +2589,21 @@ ByteHound scan "/" save "/tmp/mac.bhs" autoclose</code></pre>
       }
 
       render();
+
+      // Walkthrough video chapter jump buttons
+      const demoVideo = document.getElementById("bh-walkthrough-video");
+      if (demoVideo) {
+        const chapterBtns = Array.from(document.querySelectorAll(".video-chapter"));
+        for (const btn of chapterBtns) {
+          btn.addEventListener("click", () => {
+            const sec = Number(btn.dataset.seek || "0");
+            if (Number.isFinite(sec)) {
+              demoVideo.currentTime = sec;
+              demoVideo.play().catch(() => {});
+            }
+          });
+        }
+      }
 
       // Copy-to-clipboard with Invoker Commands + fallback (per Modern Web Guidance copy-button)
       const copyTimers = new WeakMap();

@@ -13,9 +13,11 @@ ByteHound brings the fast, interactive, nested-treemap workflow of classic **Spa
 
 ---
 
-## Live Walkthrough & Screenshots
+## Full Walkthrough Video & Screenshots
 
-![ByteHound macOS Treemap Demo — File Classes, DynaZoom, Gray-Out Filter & Safety Advisor](docs/screenshots/bytehound-demo.gif)
+![ByteHound v1.1.0 Full Walkthrough — Launch, DynaZoom, File Classes, APFS Duplicates & Smart Cleanup CLI](docs/screenshots/bytehound-demo.gif)
+
+*Prefer crisp 30 FPS HD video with clickable chapter jumps? Watch it on [barcuchj.github.io/ByteHound/#walkthrough](https://barcuchj.github.io/ByteHound/#walkthrough) (or download [`bytehound-walkthrough.mp4`](docs/screenshots/bytehound-walkthrough.mp4)).*
 
 | Duplicate Finder (`⌘D`) + APFS Clones & Official CLI Cleanup | Classic Nested Treemap + Path Safety Advisor | File Classes (`⌘T`) — Zoomed Breakdown |
 | :---: | :---: | :---: |
