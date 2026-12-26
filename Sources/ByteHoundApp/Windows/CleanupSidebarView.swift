@@ -62,7 +62,7 @@ final class CleanupViewModel: ObservableObject {
     }
 
     private func matchesFilter(_ item: CleanupRuleReport) -> Bool {
-        if showOnlyCallable && !item.hasCallableAction { return false }
+        if showOnlyCallable && item.commands.isEmpty { return false }
         switch filterMode {
         case .all: return true
         case .safe: return item.safety == .safeToClean
