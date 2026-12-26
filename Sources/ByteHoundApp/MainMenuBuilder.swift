@@ -69,6 +69,9 @@ enum MainMenuBuilder {
         viewMenu.addItem(withTitle: L10n.tr("menu.view.unknown_space"), action: #selector(MainWindowController.actionToggleUnknownSpace), keyEquivalent: "u")
         viewMenu.addItem(withTitle: L10n.tr("menu.view.filter_grayout"), action: #selector(MainWindowController.actionToggleGrayOut), keyEquivalent: "g")
         viewMenu.addItem(withTitle: L10n.tr("menu.view.duplicates"), action: #selector(MainWindowController.actionToggleDuplicates), keyEquivalent: "d")
+        let cleanupItem = NSMenuItem(title: L10n.tr("menu.view.cleanup"), action: #selector(MainWindowController.actionToggleCleanup), keyEquivalent: "d")
+        cleanupItem.keyEquivalentModifierMask = [.command, .shift]
+        viewMenu.addItem(cleanupItem)
         viewMenu.addItem(.separator())
         viewMenu.addItem(withTitle: L10n.tr("menu.view.master_scan"), action: #selector(MainWindowController.actionToggleMasterScan), keyEquivalent: "r")
         viewMenu.addItem(withTitle: L10n.tr("menu.view.sub_scan"), action: #selector(MainWindowController.actionToggleSubScan), keyEquivalent: "")

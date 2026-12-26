@@ -7,7 +7,7 @@
 [![Swift 6](https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white)](https://swift.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-7CB3E6.svg)](./LICENSE)
 
-**Website & Interactive Preview:** [barcuchj.github.io/ByteHound](https://barcuchj.github.io/ByteHound/) &bull; **Latest Download (`.dmg`):** [`ByteHound-1.1.0-universal.dmg`](https://github.com/barcuchj/ByteHound/releases/latest/download/ByteHound-1.1.0-universal.dmg) (2.5 MB &bull; Universal 2) &bull; [All Releases](https://github.com/barcuchj/ByteHound/releases/latest)
+**Website & Interactive Preview:** [barcuchj.github.io/ByteHound](https://barcuchj.github.io/ByteHound/) &bull; **Latest Download (`.dmg`):** [`ByteHound-1.1.0-universal.dmg`](https://github.com/barcuchj/ByteHound/releases/latest/download/ByteHound-1.1.0-universal.dmg) (3.0 MB &bull; Universal 2) &bull; [All Releases](https://github.com/barcuchj/ByteHound/releases/latest)
 
 ByteHound brings the fast, interactive, nested-treemap workflow of classic **SpaceSniffer** to modern macOS—positioned cleanly as a free, open-source alternative to **CleanMyMac Space Lens** and **DaisyDisk** with zero subscription, zero background daemon, and zero telemetry. Written from scratch in **Swift 6** and **CoreGraphics**, it scans APFS volumes at native speed via `getattrlistbulk`, never accidentally downloads cloud-only files from iCloud/OneDrive/Google Drive, watches your filesystem live with `FSEvents`, finds exact duplicates with **zero-loss APFS Copy-on-Write cloning**, and includes a built-in **Smart Cleanup Advisor** with official Terminal commands for macOS, dev toolchains, and AI coding agents.
 
@@ -33,7 +33,7 @@ ByteHound brings the fast, interactive, nested-treemap workflow of classic **Spa
 - **Shared Multi-Window Cache**: Opening multiple views on the same path shares the scanned `DiskTree` and `FSEvents` stream with zero duplicate scanning.
 - **Snapshots (`.bhs`) & Custom Export Engine**: Save portable `.bhs` snapshots for offline inspection, or export reports using SpaceSniffer-compatible `<%tag%>` and `{command}` templates (built-in **Grouped**, **Flat**, **CSV**, and **Shell script** profiles).
 - **Cloud-Safe, APFS-Aware Duplicate Finder (`⌘D`)**: Built-in 4-stage deduplication engine (size bucketing → `F_LOG2PHYS_EXT` APFS clone check + partial SHA-256 → streaming full SHA-256 → parallel bottom-up Merkle folder detection) that **never hydrates iCloud/OneDrive/GDrive placeholders**. Stream results progressively without cursor-jumping, highlight duplicates on the treemap (`:dup` / `|:dup`), use **Smart Select** (always preserving ≥ 1 copy), or reclaim gigabytes **without deleting a single file** via **APFS Copy-on-Write clone deduplication** (`clonefile`).
-- **Smart Cleanup Advisor & Official Terminal Commands**: Recognizes 30+ notorious macOS, developer, and **AI coding agent** space hogs—including Xcode `CoreSimulator`/`DerivedData`, Time Machine local snapshots (via **Unknown Space**), Chrome `code_sign_clone`, Docker, Homebrew, **OpenAI Codex** (`~/.codex/tmp`, `worktrees`), **Antigravity**, **Claude Code**, **Cursor/VS Code**, **Ollama**, and **Hugging Face**. Offers clear `Safe to clean` / `Review first` / `System` guidance, one-click copy or interactive Terminal launch of official cleanup commands (e.g. `xcrun simctl delete unavailable`, `tmutil listlocalsnapshots /`, `brew cleanup --prune=all`), plus privacy-sanitized **What Is This? Search Google…** lookup.
+- **Smart Cleanup Advisor (`⇧⌘D` / `✨` Toolbar Icon) & Official Terminal Commands**: Dedicated zero-I/O sidebar that instantly scans the in-memory tree against 39 curated rules—covering Xcode `CoreSimulator`/`DerivedData`, Time Machine local snapshots (**Unknown Space**), Chrome `code_sign_clone`, Docker, Homebrew, npm/pnpm/uv/pip/Gradle, and **AI coding tools** (OpenAI **Codex** `~/.codex/tmp` & `worktrees`, **Antigravity**, **Claude Code**, **Cursor/VS Code**, **Ollama**, **Hugging Face**, **LM Studio**). Shows total **Safe** vs. **Review** GB savings estimates, highlights actionable rules at the top while dimming `0 B` rules below, and offers one-click copy or `Enter`-confirmed Terminal launch of official cleanup commands plus privacy-sanitized **What Is This? Search Google…** lookup.
 - **Finder Services & CLI**: Right-click any folder in Finder → **Services → Scan with ByteHound**, or script automated scans/exports from the terminal.
 - **Bilingual UI**: Ships with full **English** and **Czech** (`Čeština`) localizations with instant switching in **Configure → Behavior**.
 
@@ -86,7 +86,7 @@ Combine multiple rules with `;` (semicolon). Prefix any term with `|` (pipe) to 
 | `⌘L` | Focus Filter bar |
 | `⌘G` | Toggle **Gray-Out** vs. **Hide** filter mode |
 | `⌘T` | Toggle **File Classes** colors vs. classic palette |
-| `⌘D` | Open / toggle **Find Duplicates** resizable sidebar |
+| `⌘D` / `⇧⌘D` | Open / toggle **Find Duplicates** (`⌘D`) or **Smart Cleanup Advisor** (`⇧⌘D`) sidebar |
 | `⌘F` / `⌘U` | Show/hide **Free Space** / **Unknown Space** |
 | `1` `2` `3` `4` (or `⌃1`–`⌃4`) | Toggle **Red / Yellow / Green / Blue** tag on hovered or selected item |
 | `0` (or `⌃0`) | Clear all tags inside the current view |

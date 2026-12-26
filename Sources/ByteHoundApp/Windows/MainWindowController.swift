@@ -43,11 +43,23 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
     private var pendingRelayout: Bool = false
 
     // UI Elements
+    private enum RightSidebarMode {
+        case none
+        case duplicates
+        case cleanup
+    }
+
     private let splitView = NSSplitView()
     private let treemapView = TreemapNSView()
+    private let rightSidebarContainer = NSView()
     private let duplicatesViewModel: DuplicatesViewModel
+    private let cleanupViewModel: CleanupViewModel
     private var duplicatesHostingView: NSHostingView<DuplicatesSidebarView>!
-    private var isDuplicatesSidebarVisible = false
+    private var cleanupHostingView: NSHostingView<CleanupSidebarView>!
+    private var rightSidebarMode: RightSidebarMode = .none
+
+    private var isDuplicatesSidebarVisible: Bool { rightSidebarMode == .duplicates }
+    private var isAnySidebarVisible: Bool { rightSidebarMode != .none }
 
     private let filterField = NSTextField()
     private let filterButton = NSButton()
@@ -69,6 +81,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
     private var btnUnknown: NSButton!
     private var btnGrayOut: NSButton!
     private var btnDuplicates: NSButton!
+    private var btnCleanup: NSButton!
 
     nonisolated(unsafe) private var refreshTimer: Timer?
     private var isWindowOccluded = false
@@ -90,6 +103,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
     ) {
         self.session = session
         self.duplicatesViewModel = DuplicatesViewModel(session: session)
+        self.cleanupViewModel = CleanupViewModel(session: session)
         let cfg = ConfigStore.shared.config
         self.detailLevel = cfg.initialDetailLevel
         self.useFileClasses = (cfg.defaultStyle == .fileClasses)
@@ -119,6 +133,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
         super.init(window: window)
         window.delegate = self
         wireDuplicatesCallbacks()
+        wireCleanupCallbacks()
         buildUI()
         subscribeNotifications()
 
@@ -199,6 +214,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
         btnUnknown = makeToggleButton(symbol: "questionmark.square.dashed", tooltip: L10n.tr("toolbar.unknown_space"), state: showUnknownSpace, action: #selector(actionToggleUnknownSpace))
         btnGrayOut = makeToggleButton(symbol: "circle.lefthalf.filled", tooltip: L10n.tr("toolbar.grayout"), state: filterGrayOut, action: #selector(actionToggleGrayOut))
         btnDuplicates = makeToggleButton(symbol: "doc.on.doc", tooltip: L10n.tr("toolbar.duplicates"), state: false, action: #selector(actionToggleDuplicates))
+        btnCleanup = makeToggleButton(symbol: "sparkles", tooltip: L10n.tr("toolbar.cleanup"), state: false, action: #selector(actionToggleCleanup))
 
         for v: NSView in [
             btnNew, makeDivider(),
@@ -206,7 +222,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
             btnScan, btnSubScan, makeDivider(),
             btnLess, btnMore, makeDivider(),
             btnClasses, btnFree, btnUnknown, btnGrayOut, makeDivider(),
-            btnDuplicates
+            btnDuplicates, btnCleanup
         ] {
             buttonStack.addArrangedSubview(v)
         }
@@ -260,12 +276,32 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
         duplicatesHostingView.translatesAutoresizingMaskIntoConstraints = false
         duplicatesHostingView.isHidden = true
 
+        cleanupHostingView = NSHostingView(rootView: CleanupSidebarView(vm: cleanupViewModel))
+        cleanupHostingView.translatesAutoresizingMaskIntoConstraints = false
+        cleanupHostingView.isHidden = true
+
+        rightSidebarContainer.translatesAutoresizingMaskIntoConstraints = false
+        rightSidebarContainer.isHidden = true
+        rightSidebarContainer.addSubview(duplicatesHostingView)
+        rightSidebarContainer.addSubview(cleanupHostingView)
+        NSLayoutConstraint.activate([
+            duplicatesHostingView.topAnchor.constraint(equalTo: rightSidebarContainer.topAnchor),
+            duplicatesHostingView.bottomAnchor.constraint(equalTo: rightSidebarContainer.bottomAnchor),
+            duplicatesHostingView.leadingAnchor.constraint(equalTo: rightSidebarContainer.leadingAnchor),
+            duplicatesHostingView.trailingAnchor.constraint(equalTo: rightSidebarContainer.trailingAnchor),
+
+            cleanupHostingView.topAnchor.constraint(equalTo: rightSidebarContainer.topAnchor),
+            cleanupHostingView.bottomAnchor.constraint(equalTo: rightSidebarContainer.bottomAnchor),
+            cleanupHostingView.leadingAnchor.constraint(equalTo: rightSidebarContainer.leadingAnchor),
+            cleanupHostingView.trailingAnchor.constraint(equalTo: rightSidebarContainer.trailingAnchor)
+        ])
+
         splitView.isVertical = true
         splitView.dividerStyle = .thin
         splitView.delegate = self
         splitView.translatesAutoresizingMaskIntoConstraints = false
         splitView.addArrangedSubview(treemapView)
-        splitView.addArrangedSubview(duplicatesHostingView)
+        splitView.addArrangedSubview(rightSidebarContainer)
         splitView.setHoldingPriority(.defaultLow, forSubviewAt: 0)
         splitView.setHoldingPriority(.defaultHigh, forSubviewAt: 1)
 
@@ -850,25 +886,49 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
     }
 
     @objc func actionToggleDuplicates() {
-        let show = !isDuplicatesSidebarVisible
-        setDuplicatesSidebarVisible(show)
+        let show = rightSidebarMode != .duplicates
+        setRightSidebarMode(show ? .duplicates : .none)
         if show && duplicatesViewModel.result == nil && !duplicatesViewModel.isScanning && !session.tree.isSnapshot {
             duplicatesViewModel.startScan()
         }
     }
 
-    private func setDuplicatesSidebarVisible(_ visible: Bool) {
-        guard isDuplicatesSidebarVisible != visible else { return }
-        isDuplicatesSidebarVisible = visible
-        duplicatesHostingView.isHidden = !visible
-        btnDuplicates.state = visible ? .on : .off
-        if visible {
-            let totalWidth = splitView.bounds.width
-            let desiredSidebar: CGFloat = min(460, max(380, totalWidth * 0.36))
-            if totalWidth > desiredSidebar + 240 {
-                splitView.setPosition(totalWidth - desiredSidebar, ofDividerAt: 0)
+    @objc func actionToggleCleanup() {
+        let show = rightSidebarMode != .cleanup
+        setRightSidebarMode(show ? .cleanup : .none)
+        if show {
+            cleanupViewModel.refresh(autoExpandTop: cleanupViewModel.result == nil)
+        }
+    }
+
+    private func setRightSidebarMode(_ mode: RightSidebarMode) {
+        guard rightSidebarMode != mode else { return }
+        let wasVisible = rightSidebarMode != .none
+        rightSidebarMode = mode
+        let nowVisible = mode != .none
+
+        rightSidebarContainer.isHidden = !nowVisible
+        duplicatesHostingView.isHidden = (mode != .duplicates)
+        cleanupHostingView.isHidden = (mode != .cleanup)
+        btnDuplicates.state = (mode == .duplicates) ? .on : .off
+        btnCleanup.state = (mode == .cleanup) ? .on : .off
+
+        if nowVisible {
+            if !wasVisible {
+                let totalWidth = splitView.bounds.width
+                let desiredSidebar: CGFloat = min(460, max(380, totalWidth * 0.36))
+                if totalWidth > desiredSidebar + 240 {
+                    splitView.setPosition(totalWidth - desiredSidebar, ofDividerAt: 0)
+                }
             }
-            duplicatesViewModel.syncMapHighlightForActiveGroup()
+            switch mode {
+            case .duplicates:
+                duplicatesViewModel.syncMapHighlightForActiveGroup()
+            case .cleanup:
+                cleanupViewModel.syncMapHighlight()
+            case .none:
+                break
+            }
         } else {
             treemapView.setDuplicateHighlight(keepNodeIds: [], removeNodeIds: [])
         }
@@ -877,13 +937,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
         scheduleLayout(force: true)
     }
 
-    private func autoStretchDuplicatesSidebar(idealWidth: CGFloat, allowToggleBack: Bool) {
-        guard isDuplicatesSidebarVisible else { return }
+    private func setDuplicatesSidebarVisible(_ visible: Bool) {
+        setRightSidebarMode(visible ? .duplicates : .none)
+    }
+
+    private func autoStretchRightSidebar(idealWidth: CGFloat, allowToggleBack: Bool) {
+        guard isAnySidebarVisible else { return }
         let totalWidth = splitView.bounds.width
         let minMapWidth: CGFloat = allowToggleBack ? 240 : max(280, totalWidth * 0.42)
         let maxSidebarWidth = max(340, totalWidth - minMapWidth)
         let targetWidth = min(maxSidebarWidth, max(360, idealWidth))
-        let currentWidth = duplicatesHostingView.frame.width
+        let currentWidth = rightSidebarContainer.frame.width
 
         let finalWidth: CGFloat
         if allowToggleBack && abs(currentWidth - targetWidth) < 18 && currentWidth > 400 {
@@ -915,7 +979,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
     }
 
     func splitViewDidResizeSubviews(_ notification: Notification) {
-        guard isDuplicatesSidebarVisible else { return }
+        guard isAnySidebarVisible else { return }
         forceRelayout = true
         scheduleLayout(force: false)
     }
@@ -926,7 +990,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
             return (self.focusNodeId, self.currentEvaluation)
         }
         duplicatesViewModel.onClose = { [weak self] in
-            self?.setDuplicatesSidebarVisible(false)
+            self?.setRightSidebarMode(.none)
         }
         duplicatesViewModel.onToggleMapHighlight = { [weak self] enabled in
             self?.setDuplicateMapHighlight(enabled)
@@ -944,13 +1008,34 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitV
             self?.treemapView.openQuickLook(atPath: path)
         }
         duplicatesViewModel.onAutoStretchSidebar = { [weak self] idealWidth, allowToggleBack in
-            self?.autoStretchDuplicatesSidebar(idealWidth: idealWidth, allowToggleBack: allowToggleBack)
+            self?.autoStretchRightSidebar(idealWidth: idealWidth, allowToggleBack: allowToggleBack)
         }
         duplicatesViewModel.onFilesystemModified = { [weak self] in
             guard let self else { return }
             self.session.scanner.refreshVolumeMetrics()
             self.forceRelayout = true
             self.scheduleLayout(force: true)
+        }
+    }
+
+    private func wireCleanupCallbacks() {
+        cleanupViewModel.currentFocusNodeId = { [weak self] in
+            self?.focusNodeId ?? DiskTree.rootId
+        }
+        cleanupViewModel.onClose = { [weak self] in
+            self?.setRightSidebarMode(.none)
+        }
+        cleanupViewModel.onHighlightNodes = { [weak self] keepIds, removeIds in
+            self?.treemapView.setDuplicateHighlight(keepNodeIds: keepIds, removeNodeIds: removeIds)
+        }
+        cleanupViewModel.onZoomToFolderPath = { [weak self] folderPath in
+            guard let self else { return }
+            if let targetId = self.session.tree.findNodeId(atPath: folderPath) {
+                self.navigate(to: targetId, zoomingIn: true)
+            }
+        }
+        cleanupViewModel.onAutoStretchSidebar = { [weak self] idealWidth, allowToggleBack in
+            self?.autoStretchRightSidebar(idealWidth: idealWidth, allowToggleBack: allowToggleBack)
         }
     }
 

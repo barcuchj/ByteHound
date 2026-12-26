@@ -726,4 +726,48 @@ final class ByteHoundCoreTests: XCTestCase {
         XCTAssertEqual(skippedResult.fileGroups.count, 1)
         XCTAssertEqual(skippedResult.folderGroups.count, 0)
     }
+
+    func testCleanupAnalyzerEstimatesAndGrayedOutRules() throws {
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("bh_cleanup_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        // Create realistic matched directories: .codex/tmp (safe, 100 KB), Xcode/DerivedData (safe, 50 KB), .ollama (review, 200 KB)
+        let codexTmp = tmpDir.appendingPathComponent(".codex/tmp/nested_run")
+        let derived = tmpDir.appendingPathComponent("Library/Developer/Xcode/DerivedData/MyApp")
+        let ollama = tmpDir.appendingPathComponent(".ollama/models")
+        try FileManager.default.createDirectory(at: codexTmp, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: derived, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: ollama, withIntermediateDirectories: true)
+
+        try Data(repeating: 0x11, count: 100_000).write(to: codexTmp.appendingPathComponent("blob.bin"))
+        try Data(repeating: 0x22, count: 50_000).write(to: derived.appendingPathComponent("index.dat"))
+        try Data(repeating: 0x33, count: 200_000).write(to: ollama.appendingPathComponent("weights.gguf"))
+
+        let tree = DiskTree(rootPath: tmpDir.path, isVolumeRoot: true)
+        let exp = expectation(description: "scan cleanup dir")
+        let scanner = FastScanner(tree: tree, onComplete: { _ in exp.fulfill() })
+        scanner.startMasterScan()
+        wait(for: [exp], timeout: 5.0)
+
+        let analysis = CleanupAnalyzer.analyze(tree: tree, focusNodeId: DiskTree.rootId, useDiskSize: false)
+
+        // Actionable items must include ollama (200 KB), codex_tmp (100 KB), xcode_deriveddata (50 KB)
+        let activeIds = Set(analysis.actionableItems.map(\.id))
+        XCTAssertTrue(activeIds.contains("ollama_models"))
+        XCTAssertTrue(activeIds.contains("codex_tmp"))
+        XCTAssertTrue(activeIds.contains("xcode_deriveddata"))
+
+        // Safe total should be exact (100_000 + 50_000 = 150_000) with zero double-counting
+        XCTAssertEqual(analysis.safeReclaimableBytes, 150_000)
+        // Review total includes ollama (200_000) + any live volume unknownSpaceBytes
+        XCTAssertGreaterThanOrEqual(analysis.reviewReclaimableBytes, 200_000)
+
+        // Unmatched rules (e.g. gradle_cache, docker, homebrew) must appear in inactiveItems with 0 B so UI can gray them out!
+        let inactiveIds = Set(analysis.inactiveItems.map(\.id))
+        XCTAssertTrue(inactiveIds.contains("gradle_cache"))
+        XCTAssertTrue(inactiveIds.contains("docker"))
+        XCTAssertTrue(inactiveIds.contains("homebrew"))
+        XCTAssertTrue(analysis.inactiveItems.allSatisfy { $0.estimatedBytes == 0 })
+    }
 }
