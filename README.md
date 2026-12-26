@@ -7,9 +7,9 @@
 [![Swift 6](https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white)](https://swift.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-7CB3E6.svg)](./LICENSE)
 
-**Website & Interactive Preview:** [barcuchj.github.io/ByteHound](https://barcuchj.github.io/ByteHound/) &bull; **Latest Download (`.dmg`):** [`ByteHound-1.0.1-universal.dmg`](https://github.com/barcuchj/ByteHound/releases/latest/download/ByteHound-1.0.1-universal.dmg) (1.9 MB &bull; Universal 2) &bull; [All Releases](https://github.com/barcuchj/ByteHound/releases/latest)
+**Website & Interactive Preview:** [barcuchj.github.io/ByteHound](https://barcuchj.github.io/ByteHound/) &bull; **Latest Download (`.dmg`):** [`ByteHound-1.1.0-universal.dmg`](https://github.com/barcuchj/ByteHound/releases/latest/download/ByteHound-1.1.0-universal.dmg) (2.5 MB &bull; Universal 2) &bull; [All Releases](https://github.com/barcuchj/ByteHound/releases/latest)
 
-ByteHound brings the fast, interactive, nested-treemap workflow of classic **SpaceSniffer** to modern macOS—positioned cleanly as a free, open-source alternative to **CleanMyMac Space Lens** and **DaisyDisk** with zero subscription, zero background daemon, and zero telemetry. Written from scratch in **Swift 6** and **CoreGraphics**, it scans APFS volumes at native speed via `getattrlistbulk`, never accidentally downloads cloud-only files from iCloud/OneDrive/Google Drive, and watches your filesystem live with `FSEvents`.
+ByteHound brings the fast, interactive, nested-treemap workflow of classic **SpaceSniffer** to modern macOS—positioned cleanly as a free, open-source alternative to **CleanMyMac Space Lens** and **DaisyDisk** with zero subscription, zero background daemon, and zero telemetry. Written from scratch in **Swift 6** and **CoreGraphics**, it scans APFS volumes at native speed via `getattrlistbulk`, never accidentally downloads cloud-only files from iCloud/OneDrive/Google Drive, watches your filesystem live with `FSEvents`, finds exact duplicates with **zero-loss APFS Copy-on-Write cloning**, and includes a built-in **Smart Cleanup Advisor** with official Terminal commands for macOS, dev toolchains, and AI coding agents.
 
 ---
 
@@ -17,9 +17,9 @@ ByteHound brings the fast, interactive, nested-treemap workflow of classic **Spa
 
 ![ByteHound macOS Treemap Demo — File Classes, DynaZoom, Gray-Out Filter & Safety Advisor](docs/screenshots/bytehound-demo.gif)
 
-| Classic Nested Treemap + Path Safety Advisor | File Classes (`⌘T`) — Zoomed Folder Breakdown |
-| :---: | :---: |
-| ![ByteHound Classic Treemap](docs/screenshots/treemap-classic.png) | ![ByteHound File Classes](docs/screenshots/treemap-classes.png) |
+| Duplicate Finder (`⌘D`) + APFS Clones & Official CLI Cleanup | Classic Nested Treemap + Path Safety Advisor | File Classes (`⌘T`) — Zoomed Breakdown |
+| :---: | :---: | :---: |
+| ![ByteHound Duplicate Finder & Smart Cleanup Advisor](docs/screenshots/duplicates-advisor.png) | ![ByteHound Classic Treemap](docs/screenshots/treemap-classic.png) | ![ByteHound File Classes](docs/screenshots/treemap-classes.png) |
 
 ---
 
@@ -32,7 +32,8 @@ ByteHound brings the fast, interactive, nested-treemap workflow of classic **Spa
 - **4-Color Tagging & Temporary Hide**: Press `1`–`4` over any tile to tag Red/Yellow/Green/Blue, use **Hide Temporarily** (`|:red`) to clear huge clutter out of your way without deleting it, or pair two views (`⌘N`) for a "shopping cart" cleanup workflow.
 - **Shared Multi-Window Cache**: Opening multiple views on the same path shares the scanned `DiskTree` and `FSEvents` stream with zero duplicate scanning.
 - **Snapshots (`.bhs`) & Custom Export Engine**: Save portable `.bhs` snapshots for offline inspection, or export reports using SpaceSniffer-compatible `<%tag%>` and `{command}` templates (built-in **Grouped**, **Flat**, **CSV**, and **Shell script** profiles).
-- **macOS Known Path Safety Advisor & Privacy-Safe Search**: Hover tooltips automatically recognize notorious macOS space hogs (such as Chrome's `com.google.chrome.code_sign_clone`, Xcode `DerivedData`, `Caches`, `/private/var/folders`, and iCloud folders) with clear safety guidance. Right-click any unfamiliar item and choose **What Is This? Search Google…** to run a privacy-sanitized query that strips your personal macOS username and random `/var/folders` hashes.
+- **Cloud-Safe, APFS-Aware Duplicate Finder (`⌘D`)**: Built-in 4-stage deduplication engine (size bucketing → `F_LOG2PHYS_EXT` APFS clone check + partial SHA-256 → streaming full SHA-256 → parallel bottom-up Merkle folder detection) that **never hydrates iCloud/OneDrive/GDrive placeholders**. Stream results progressively without cursor-jumping, highlight duplicates on the treemap (`:dup` / `|:dup`), use **Smart Select** (always preserving ≥ 1 copy), or reclaim gigabytes **without deleting a single file** via **APFS Copy-on-Write clone deduplication** (`clonefile`).
+- **Smart Cleanup Advisor & Official Terminal Commands**: Recognizes 30+ notorious macOS, developer, and **AI coding agent** space hogs—including Xcode `CoreSimulator`/`DerivedData`, Time Machine local snapshots (via **Unknown Space**), Chrome `code_sign_clone`, Docker, Homebrew, **OpenAI Codex** (`~/.codex/tmp`, `worktrees`), **Antigravity**, **Claude Code**, **Cursor/VS Code**, **Ollama**, and **Hugging Face**. Offers clear `Safe to clean` / `Review first` / `System` guidance, one-click copy or interactive Terminal launch of official cleanup commands (e.g. `xcrun simctl delete unavailable`, `tmutil listlocalsnapshots /`, `brew cleanup --prune=all`), plus privacy-sanitized **What Is This? Search Google…** lookup.
 - **Finder Services & CLI**: Right-click any folder in Finder → **Services → Scan with ByteHound**, or script automated scans/exports from the terminal.
 - **Bilingual UI**: Ships with full **English** and **Czech** (`Čeština`) localizations with instant switching in **Configure → Behavior**.
 
@@ -65,6 +66,7 @@ Combine multiple rules with `;` (semicolon). Prefix any term with `|` (pipe) to 
 | **Modified age** | `>1year` or `<7days` | Not modified in >1 year, or modified within 7 days |
 | **Created / Accessed** | `create>6months`; `access>30days` | Filter by creation or last-access age |
 | **Tags** | `:red`, `:1`, `:all`, `:tag:red+green-blue` | Match or combine temporary color tags (`\|:red` hides Red) |
+| **Duplicates** | `:dup`, `\|:dup`, `:dup;*.mp4;>50mb` | Show or hide verified duplicate files (after `⌘D` scan) |
 | **macOS / APFS attrs** | `:attr:offline`, `:attr:xattr`, `:attr:compressed` | Match cloud dataless, xattr/rsrc, APFS-compressed, `hidden`, `locked`, `symlink` |
 | **File classes** | `:class:Video`, `\|:class:Archives` | Match or exclude configured File Class extension groups |
 
@@ -84,6 +86,7 @@ Combine multiple rules with `;` (semicolon). Prefix any term with `|` (pipe) to 
 | `⌘L` | Focus Filter bar |
 | `⌘G` | Toggle **Gray-Out** vs. **Hide** filter mode |
 | `⌘T` | Toggle **File Classes** colors vs. classic palette |
+| `⌘D` | Open / toggle **Find Duplicates** resizable sidebar |
 | `⌘F` / `⌘U` | Show/hide **Free Space** / **Unknown Space** |
 | `1` `2` `3` `4` (or `⌃1`–`⌃4`) | Toggle **Red / Yellow / Green / Blue** tag on hovered or selected item |
 | `0` (or `⌃0`) | Clear all tags inside the current view |
@@ -94,11 +97,11 @@ Combine multiple rules with `;` (semicolon). Prefix any term with `|` (pipe) to 
 
 ## Download & First Launch on macOS (No Paid Apple Certificate)
 
-Download the latest [`ByteHound-1.0.1-universal.dmg`](https://github.com/barcuchj/ByteHound/releases/latest/download/ByteHound-1.0.1-universal.dmg) (1.9 MB, Universal 2 for Apple Silicon `arm64` + Intel `x86_64`) from **[GitHub Releases](https://github.com/barcuchj/ByteHound/releases/latest)** (see the illustrated guide on [barcuchj.github.io/ByteHound](https://barcuchj.github.io/ByteHound/#first-launch)).
+Download the latest [`ByteHound-1.1.0-universal.dmg`](https://github.com/barcuchj/ByteHound/releases/latest/download/ByteHound-1.1.0-universal.dmg) (Universal 2 for Apple Silicon `arm64` + Intel `x86_64`) from **[GitHub Releases](https://github.com/barcuchj/ByteHound/releases/latest)** (see the illustrated guide on [barcuchj.github.io/ByteHound](https://barcuchj.github.io/ByteHound/#first-launch)).
 
 Because ByteHound is a free, open-source project without a paid $99/yr Apple Developer ID certificate, macOS Gatekeeper will show a standard one-time warning on first launch:
 
-1. **Install:** Open `ByteHound-1.0.1-universal.dmg` and drag `ByteHound.app` into your `Applications` folder.
+1. **Install:** Open `ByteHound-1.1.0-universal.dmg` and drag `ByteHound.app` into your `Applications` folder.
 2. **First Launch Dialog:** When macOS displays *"Apple could not verify ByteHound"* (normal for unsigned open-source Mac apps), click **Done** / **OK**.
 3. **Allow One-Time:** Open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway**.
 
@@ -132,7 +135,7 @@ open build/ByteHound.app
 # Package a distributable drag-and-drop .dmg image
 ./Scripts/build-dmg.sh
 ```
-`Scripts/build-app.sh` compiles the Universal 2 release binary (`arm64` + `x86_64`), copies localization resources, generates `AppIcon.icns`, writes `Info.plist` (registering `.bhs` snapshots and Finder Services), and ad-hoc signs `build/ByteHound.app`. `./Scripts/build-dmg.sh` packages `ByteHound.app` into a clean `.dmg` (`ByteHound-1.0.1-universal.dmg`, 1.9 MB) with an `Applications` shortcut.
+`Scripts/build-app.sh` compiles the Universal 2 release binary (`arm64` + `x86_64`), copies localization resources, generates `AppIcon.icns`, writes `Info.plist` (registering `.bhs` snapshots and Finder Services), and ad-hoc signs `build/ByteHound.app`. `./Scripts/build-dmg.sh` packages `ByteHound.app` into a clean `.dmg` (`ByteHound-1.1.0-universal.dmg`) with an `Applications` shortcut.
 
 ### Command Line Usage
 You can invoke the executable inside the app bundle (or `.build/release/ByteHound`) directly:

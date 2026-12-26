@@ -1,11 +1,12 @@
 import AppKit
+import SwiftUI
 import ByteHoundCore
 
 /// Main SpaceSniffer-style window displaying a single interactive treemap view
 /// backed by a shared `ScanSession`, with browser-like navigation, detail depth,
 /// single-line filter, progress bar, status bar, async off-main-thread filtering/layout,
 /// DynaSmooth FPS, and zero-CPU pause while occluded, miniaturized, locked, or asleep.
-final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFieldDelegate, TreemapViewDelegate {
+final class MainWindowController: NSWindowController, NSWindowDelegate, NSSplitViewDelegate, NSTextFieldDelegate, TreemapViewDelegate {
     let session: ScanSession
     private let viewerId = UUID()
 
@@ -31,6 +32,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         var filter: CompiledFilter = .empty
         var focusNodeId: NodeID = .invalid
         var revision: UInt64 = UInt64.max
+        var duplicateRevision: UInt64 = UInt64.max
         var useDiskSize: Bool = true
         var evaluation: FilterEvaluation = .unfiltered
     }
@@ -41,7 +43,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
     private var pendingRelayout: Bool = false
 
     // UI Elements
+    private let splitView = NSSplitView()
     private let treemapView = TreemapNSView()
+    private let duplicatesViewModel: DuplicatesViewModel
+    private var duplicatesHostingView: NSHostingView<DuplicatesSidebarView>!
+    private var isDuplicatesSidebarVisible = false
+
     private let filterField = NSTextField()
     private let filterButton = NSButton()
     private let clearFilterButton = NSButton()
@@ -61,6 +68,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
     private var btnFree: NSButton!
     private var btnUnknown: NSButton!
     private var btnGrayOut: NSButton!
+    private var btnDuplicates: NSButton!
 
     nonisolated(unsafe) private var refreshTimer: Timer?
     private var isWindowOccluded = false
@@ -81,6 +89,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         onCLIAutoJobsFinished: (() -> Void)? = nil
     ) {
         self.session = session
+        self.duplicatesViewModel = DuplicatesViewModel(session: session)
         let cfg = ConfigStore.shared.config
         self.detailLevel = cfg.initialDetailLevel
         self.useFileClasses = (cfg.defaultStyle == .fileClasses)
@@ -109,6 +118,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
 
         super.init(window: window)
         window.delegate = self
+        wireDuplicatesCallbacks()
         buildUI()
         subscribeNotifications()
 
@@ -188,13 +198,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         btnFree = makeToggleButton(symbol: "internaldrive", tooltip: L10n.tr("toolbar.free_space"), state: showFreeSpace, action: #selector(actionToggleFreeSpace))
         btnUnknown = makeToggleButton(symbol: "questionmark.square.dashed", tooltip: L10n.tr("toolbar.unknown_space"), state: showUnknownSpace, action: #selector(actionToggleUnknownSpace))
         btnGrayOut = makeToggleButton(symbol: "circle.lefthalf.filled", tooltip: L10n.tr("toolbar.grayout"), state: filterGrayOut, action: #selector(actionToggleGrayOut))
+        btnDuplicates = makeToggleButton(symbol: "doc.on.doc", tooltip: L10n.tr("toolbar.duplicates"), state: false, action: #selector(actionToggleDuplicates))
 
         for v: NSView in [
             btnNew, makeDivider(),
             btnBack, btnForward, btnUp, btnHome, makeDivider(),
             btnScan, btnSubScan, makeDivider(),
             btnLess, btnMore, makeDivider(),
-            btnClasses, btnFree, btnUnknown, btnGrayOut
+            btnClasses, btnFree, btnUnknown, btnGrayOut, makeDivider(),
+            btnDuplicates
         ] {
             buttonStack.addArrangedSubview(v)
         }
@@ -244,6 +256,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         treemapView.translatesAutoresizingMaskIntoConstraints = false
         treemapView.delegate = self
 
+        duplicatesHostingView = NSHostingView(rootView: DuplicatesSidebarView(vm: duplicatesViewModel))
+        duplicatesHostingView.translatesAutoresizingMaskIntoConstraints = false
+        duplicatesHostingView.isHidden = true
+
+        splitView.isVertical = true
+        splitView.dividerStyle = .thin
+        splitView.delegate = self
+        splitView.translatesAutoresizingMaskIntoConstraints = false
+        splitView.addArrangedSubview(treemapView)
+        splitView.addArrangedSubview(duplicatesHostingView)
+        splitView.setHoldingPriority(.defaultLow, forSubviewAt: 0)
+        splitView.setHoldingPriority(.defaultHigh, forSubviewAt: 1)
+
         let statusBar = NSView()
         statusBar.translatesAutoresizingMaskIntoConstraints = false
         statusBar.wantsLayer = true
@@ -263,7 +288,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         statusBar.addSubview(statusRightLabel)
 
         content.addSubview(topBar)
-        content.addSubview(treemapView)
+        content.addSubview(splitView)
         content.addSubview(statusBar)
 
         NSLayoutConstraint.activate([
@@ -277,7 +302,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
 
             filterField.leadingAnchor.constraint(equalTo: buttonStack.trailingAnchor, constant: 10),
             filterField.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
-            filterField.widthAnchor.constraint(greaterThanOrEqualToConstant: 180),
+            filterField.widthAnchor.constraint(greaterThanOrEqualToConstant: 160),
 
             clearFilterButton.trailingAnchor.constraint(equalTo: filterField.trailingAnchor, constant: -4),
             clearFilterButton.centerYAnchor.constraint(equalTo: filterField.centerYAnchor),
@@ -295,10 +320,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
             progressLabel.trailingAnchor.constraint(equalTo: progressBar.trailingAnchor),
             progressLabel.topAnchor.constraint(equalTo: progressBar.bottomAnchor, constant: 1),
 
-            treemapView.topAnchor.constraint(equalTo: topBar.bottomAnchor),
-            treemapView.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            treemapView.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            treemapView.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
+            splitView.topAnchor.constraint(equalTo: topBar.bottomAnchor),
+            splitView.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            splitView.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            splitView.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
 
             statusBar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             statusBar.trailingAnchor.constraint(equalTo: content.trailingAnchor),
@@ -356,6 +381,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(handleSessionUpdate(_:)), name: ScanSession.didUpdateNotification, object: session.id)
         nc.addObserver(self, selector: #selector(handleSessionComplete(_:)), name: ScanSession.didCompleteNotification, object: session.id)
+        nc.addObserver(self, selector: #selector(handleDuplicatesUpdated(_:)), name: ScanSession.didUpdateDuplicatesNotification, object: session.id)
         nc.addObserver(self, selector: #selector(handleConfigChange), name: ConfigStore.didChangeNotification, object: nil)
     }
 
@@ -429,6 +455,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         }
     }
 
+    @objc private func handleDuplicatesUpdated(_ note: Notification) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.forceRelayout = true
+            self.scheduleLayout(force: true)
+        }
+    }
+
     @objc private func handleConfigChange() {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -495,6 +529,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         let unknown = showUnknownSpace
         let grayOut = filterGrayOut
         let cache = filterCache
+        let dupNodeIds = session.duplicateNodeIds
+        let dupRev = session.duplicateRevision
 
         layoutQueue.async { [weak self] in
             let res: LayoutResult = tree.withReadLock {
@@ -503,6 +539,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
 
                 let eval: FilterEvaluation
                 if cache.revision == rev
+                    && cache.duplicateRevision == dupRev
                     && cache.focusNodeId == effectiveFocusId
                     && cache.useDiskSize == cfg.useDiskSize
                     && cache.filter == filter {
@@ -512,11 +549,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
                         filter: filter,
                         tree: tree,
                         root: effectiveFocusId,
-                        useDiskSize: cfg.useDiskSize
+                        useDiskSize: cfg.useDiskSize,
+                        duplicateNodeIds: dupNodeIds
                     )
                     cache.filter = filter
                     cache.focusNodeId = effectiveFocusId
                     cache.revision = rev
+                    cache.duplicateRevision = dupRev
                     cache.useDiskSize = cfg.useDiskSize
                     cache.evaluation = eval
                 }
@@ -655,6 +694,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         btnUnknown.isEnabled = session.tree.isVolumeRoot && focusNodeId == DiskTree.rootId
         btnUnknown.state = showUnknownSpace ? .on : .off
         btnGrayOut.state = filterGrayOut ? .on : .off
+        btnDuplicates.state = isDuplicatesSidebarVisible ? .on : .off
+        btnDuplicates.isEnabled = !isSnap
 
         switch state {
         case .scanning:
@@ -808,6 +849,133 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         scheduleLayout(force: true)
     }
 
+    @objc func actionToggleDuplicates() {
+        let show = !isDuplicatesSidebarVisible
+        setDuplicatesSidebarVisible(show)
+        if show && duplicatesViewModel.result == nil && !duplicatesViewModel.isScanning && !session.tree.isSnapshot {
+            duplicatesViewModel.startScan()
+        }
+    }
+
+    private func setDuplicatesSidebarVisible(_ visible: Bool) {
+        guard isDuplicatesSidebarVisible != visible else { return }
+        isDuplicatesSidebarVisible = visible
+        duplicatesHostingView.isHidden = !visible
+        btnDuplicates.state = visible ? .on : .off
+        if visible {
+            let totalWidth = splitView.bounds.width
+            let desiredSidebar: CGFloat = min(460, max(380, totalWidth * 0.36))
+            if totalWidth > desiredSidebar + 240 {
+                splitView.setPosition(totalWidth - desiredSidebar, ofDividerAt: 0)
+            }
+            duplicatesViewModel.syncMapHighlightForActiveGroup()
+        } else {
+            treemapView.setDuplicateHighlight(keepNodeIds: [], removeNodeIds: [])
+        }
+        splitView.adjustSubviews()
+        forceRelayout = true
+        scheduleLayout(force: true)
+    }
+
+    private func autoStretchDuplicatesSidebar(idealWidth: CGFloat, allowToggleBack: Bool) {
+        guard isDuplicatesSidebarVisible else { return }
+        let totalWidth = splitView.bounds.width
+        let minMapWidth: CGFloat = allowToggleBack ? 240 : max(280, totalWidth * 0.42)
+        let maxSidebarWidth = max(340, totalWidth - minMapWidth)
+        let targetWidth = min(maxSidebarWidth, max(360, idealWidth))
+        let currentWidth = duplicatesHostingView.frame.width
+
+        let finalWidth: CGFloat
+        if allowToggleBack && abs(currentWidth - targetWidth) < 18 && currentWidth > 400 {
+            finalWidth = min(maxSidebarWidth, 380)
+        } else if !allowToggleBack && currentWidth >= targetWidth {
+            return
+        } else {
+            finalWidth = targetWidth
+        }
+
+        let dividerPos = max(220, totalWidth - finalWidth)
+        splitView.setPosition(dividerPos, ofDividerAt: 0)
+        forceRelayout = true
+        scheduleLayout(force: true)
+    }
+
+    // MARK: - NSSplitViewDelegate (Free Dragging & Smooth Reflow)
+
+    func splitView(_ splitView: NSSplitView, constrainMinCoordinate proposedMinimumPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {
+        220
+    }
+
+    func splitView(_ splitView: NSSplitView, constrainMaxCoordinate proposedMaximumPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {
+        max(220, splitView.bounds.width - 320)
+    }
+
+    func splitView(_ splitView: NSSplitView, canCollapseSubview subview: NSView) -> Bool {
+        false
+    }
+
+    func splitViewDidResizeSubviews(_ notification: Notification) {
+        guard isDuplicatesSidebarVisible else { return }
+        forceRelayout = true
+        scheduleLayout(force: false)
+    }
+
+    private func wireDuplicatesCallbacks() {
+        duplicatesViewModel.currentScanContext = { [weak self] in
+            guard let self else { return (DiskTree.rootId, .unfiltered) }
+            return (self.focusNodeId, self.currentEvaluation)
+        }
+        duplicatesViewModel.onClose = { [weak self] in
+            self?.setDuplicatesSidebarVisible(false)
+        }
+        duplicatesViewModel.onToggleMapHighlight = { [weak self] enabled in
+            self?.setDuplicateMapHighlight(enabled)
+        }
+        duplicatesViewModel.onHighlightNodes = { [weak self] keepIds, removeIds in
+            self?.treemapView.setDuplicateHighlight(keepNodeIds: keepIds, removeNodeIds: removeIds)
+        }
+        duplicatesViewModel.onZoomToFolderPath = { [weak self] folderPath in
+            guard let self else { return }
+            if let targetId = self.session.tree.findNodeId(atPath: folderPath) {
+                self.navigate(to: targetId, zoomingIn: true)
+            }
+        }
+        duplicatesViewModel.onQuickLookPath = { [weak self] path in
+            self?.treemapView.openQuickLook(atPath: path)
+        }
+        duplicatesViewModel.onAutoStretchSidebar = { [weak self] idealWidth, allowToggleBack in
+            self?.autoStretchDuplicatesSidebar(idealWidth: idealWidth, allowToggleBack: allowToggleBack)
+        }
+        duplicatesViewModel.onFilesystemModified = { [weak self] in
+            guard let self else { return }
+            self.session.scanner.refreshVolumeMetrics()
+            self.forceRelayout = true
+            self.scheduleLayout(force: true)
+        }
+    }
+
+    private func setDuplicateMapHighlight(_ enabled: Bool) {
+        let rawParts = filterField.stringValue
+            .split(separator: ";")
+            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        let withoutDup = rawParts.filter { token in
+            let t = token.lowercased()
+            return t != ":dup" && t != ":dups" && t != ":duplicate" && t != ":duplicates" && t != "|:dup"
+        }
+        if enabled {
+            filterGrayOut = true
+            btnGrayOut.state = .on
+            let updated = (withoutDup + [":dup"]).joined(separator: ";")
+            filterField.stringValue = updated
+            applyFilterText(updated)
+        } else {
+            let updated = withoutDup.joined(separator: ";")
+            filterField.stringValue = updated
+            applyFilterText(updated)
+        }
+    }
+
     @objc func actionFocusFilter() {
         window?.makeFirstResponder(filterField)
     }
@@ -898,6 +1066,31 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         selectedNodeId = nodeId
         forceRelayout = true
         scheduleLayout(force: true)
+
+        // When duplicates are available and the user clicks a folder containing duplicates,
+        // automatically open the right sidebar filtered to that folder!
+        if let nodeId, session.duplicateResult != nil {
+            let folderInfo: (path: String, name: String, isDir: Bool)? = session.tree.withReadLock {
+                guard session.tree.isValidUnlocked(nodeId) else { return nil }
+                return (
+                    session.tree.fullPathUnlocked(of: nodeId),
+                    session.tree.nameUnlocked(of: nodeId),
+                    session.tree.isDirectoryUnlocked(nodeId)
+                )
+            }
+            if let info = folderInfo, info.isDir {
+                if nodeId == DiskTree.rootId {
+                    if isDuplicatesSidebarVisible {
+                        duplicatesViewModel.setContextFolder(path: nil, name: nil)
+                    }
+                } else if duplicatesViewModel.hasDuplicates(underFolderPath: info.path) {
+                    duplicatesViewModel.setContextFolder(path: info.path, name: info.name)
+                    if !isDuplicatesSidebarVisible {
+                        setDuplicatesSidebarVisible(true)
+                    }
+                }
+            }
+        }
     }
 
     func treemapView(_ view: TreemapNSView, didHoverNode nodeId: NodeID?, rect: TreemapRect?) {
@@ -971,7 +1164,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
         pendingCLIAutoJobs = nil
         let targetFocusId = session.tree.isValid(focusNodeId) ? focusNodeId : DiskTree.rootId
         let eval = session.tree.withReadLock {
-            FilterEngine.evaluate(filter: compiledFilter, tree: session.tree, root: targetFocusId, useDiskSize: ConfigStore.shared.config.useDiskSize)
+            FilterEngine.evaluate(
+                filter: compiledFilter,
+                tree: session.tree,
+                root: targetFocusId,
+                useDiskSize: ConfigStore.shared.config.useDiskSize,
+                duplicateNodeIds: session.duplicateNodeIds
+            )
         }
 
         for snapPath in job.saveSnapshotPaths {
@@ -1005,6 +1204,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSTextFi
     }
 
     func windowWillClose(_ notification: Notification) {
+        duplicatesViewModel.cancelScan()
         refreshTimer?.invalidate()
         refreshTimer = nil
         treemapView.isPaused = true

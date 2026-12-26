@@ -430,4 +430,300 @@ final class ByteHoundCoreTests: XCTestCase {
 
         XCTAssertNotNil(KnownPathAdvisor.googleSearchURL(forPath: chromePath, name: "com.google.Chrome.code_sign_clone"))
     }
+
+    func testExpandedKnownPathAdvisorAndCleanupCommands() {
+        // Unknown Space -> tmutil local APFS snapshots
+        let unknown = KnownPathAdvisor.adviceForUnknownSpace()
+        XCTAssertTrue(unknown.cleanupCommands.contains { $0.command == "tmutil listlocalsnapshots /" && $0.isReadOnly })
+        XCTAssertTrue(unknown.cleanupCommands.contains { $0.command.contains("thinlocalsnapshots") && $0.requiresSudo })
+        XCTAssertEqual(unknown.systemSettingsURL, KnownPathAdvisor.storageSettingsURL)
+
+        // CoreSimulator Siri Cryptex path -> xcrun simctl commands
+        let simPath = "/Users/Joe/Library/Developer/CoreSimulator/Devices/UUID/data/private/var/MobileAsset/UC_SIRI_ASR.dmg"
+        let simAdvice = KnownPathAdvisor.advice(forPath: simPath)
+        XCTAssertEqual(simAdvice?.safety, .safeToClean)
+        XCTAssertTrue(simAdvice?.cleanupCommands.contains { $0.command == "xcrun simctl delete unavailable" } ?? false)
+
+        // Codex tmp & worktrees
+        let codexTmp = KnownPathAdvisor.advice(forPath: "/Users/Joe/.codex/tmp/foo")
+        XCTAssertEqual(codexTmp?.safety, .safeToClean)
+        XCTAssertFalse(codexTmp?.cleanupCommands.isEmpty ?? true)
+
+        let codexWorktrees = KnownPathAdvisor.advice(forPath: "/Users/Joe/.codex/worktrees/abc")
+        XCTAssertEqual(codexWorktrees?.safety, .reviewFirst)
+        XCTAssertFalse(codexWorktrees?.cleanupCommands.isEmpty ?? true)
+
+        // Antigravity cache & brain
+        XCTAssertEqual(KnownPathAdvisor.advice(forPath: "/Users/Joe/Library/Application Support/Antigravity/Code Cache")?.safety, .safeToClean)
+        XCTAssertEqual(KnownPathAdvisor.advice(forPath: "/Users/Joe/.gemini/antigravity/brain")?.safety, .reviewFirst)
+
+        // Cursor state.vscdb vs snapshots
+        XCTAssertEqual(KnownPathAdvisor.advice(forPath: "/Users/Joe/Library/Application Support/Cursor/User/globalStorage/state.vscdb")?.safety, .reviewFirst)
+        XCTAssertEqual(KnownPathAdvisor.advice(forPath: "/Users/Joe/Library/Application Support/Cursor/snapshots")?.safety, .safeToClean)
+
+        // Ollama, Hugging Face, Homebrew, Docker, uv, mediaanalysisd, Messages
+        XCTAssertTrue(KnownPathAdvisor.advice(forPath: "/Users/Joe/.ollama/models")?.cleanupCommands.contains { $0.command == "ollama list" } ?? false)
+        XCTAssertTrue(KnownPathAdvisor.advice(forPath: "/Users/Joe/.cache/huggingface/hub")?.cleanupCommands.contains { $0.command == "huggingface-cli delete-cache" } ?? false)
+        XCTAssertTrue(KnownPathAdvisor.advice(forPath: "/Users/Joe/Library/Caches/Homebrew")?.cleanupCommands.contains { $0.command == "brew cleanup --prune=all" } ?? false)
+        XCTAssertTrue(KnownPathAdvisor.advice(forPath: "/Users/Joe/Library/Containers/com.docker.docker/Data/vms/0/Docker.raw")?.cleanupCommands.contains { $0.command == "docker system prune" } ?? false)
+        XCTAssertTrue(KnownPathAdvisor.advice(forPath: "/Users/Joe/Library/Caches/uv")?.cleanupCommands.contains { $0.command == "uv cache clean" } ?? false)
+        XCTAssertEqual(KnownPathAdvisor.advice(forPath: "/Users/Joe/Library/Containers/com.apple.mediaanalysisd/Data/Library/Caches")?.safety, .safeToClean)
+        XCTAssertEqual(KnownPathAdvisor.advice(forPath: "/Users/Joe/Library/Messages/Attachments")?.systemSettingsURL, KnownPathAdvisor.storageSettingsURL)
+    }
+
+    // MARK: - Duplicate Finder, :dup Filter, Smart Select & APFS Clone Tests
+
+    func testDuplicateFinderFilesHardlinksAndFolders() throws {
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("bh_dup_\(UUID().uuidString)")
+        let dirA = tmpDir.appendingPathComponent("dirA")
+        let dirB = tmpDir.appendingPathComponent("dirB")
+        let backup1Sub = tmpDir.appendingPathComponent("backup1/sub")
+        let backup2Sub = tmpDir.appendingPathComponent("backup2/sub")
+        try FileManager.default.createDirectory(at: dirA, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dirB, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: backup1Sub, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: backup2Sub, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        // 64 KB identical payload (> 48 KB threshold so Phase 2 partial + Phase 3 full SHA-256 both run)
+        var payload = Data(count: 65_536)
+        for i in 0..<payload.count { payload[i] = UInt8(i & 0xFF) }
+
+        // Same size, differs only in a middle byte outside head/tail
+        var differentPayload = payload
+        differentPayload[25_000] ^= 0xFF
+
+        let fileA = dirA.appendingPathComponent("movie.bin")
+        let fileB = dirB.appendingPathComponent("movie_copy.bin")
+        let fileDiff = dirA.appendingPathComponent("different.bin")
+        let fileHardlink = dirA.appendingPathComponent("movie_hardlink.bin")
+
+        try payload.write(to: fileA)
+        try payload.write(to: fileB)
+        try differentPayload.write(to: fileDiff)
+        try FileManager.default.linkItem(at: fileA, to: fileHardlink)
+
+        // Identical nested folder pair: backup1/ and backup2/
+        let nestedPayload = Data(repeating: 0x55, count: 16_384)
+        try Data("hello".utf8).write(to: tmpDir.appendingPathComponent("backup1/note.txt"))
+        try Data("hello".utf8).write(to: tmpDir.appendingPathComponent("backup2/note.txt"))
+        try nestedPayload.write(to: backup1Sub.appendingPathComponent("photo.jpg"))
+        try nestedPayload.write(to: backup2Sub.appendingPathComponent("photo.jpg"))
+
+        let tree = DiskTree(rootPath: tmpDir.path, isVolumeRoot: false)
+        let exp = expectation(description: "scan for duplicates")
+        let scanner = FastScanner(tree: tree, onComplete: { _ in exp.fulfill() })
+        scanner.startMasterScan()
+        wait(for: [exp], timeout: 5.0)
+
+        let finder = DuplicateFinder()
+        let opts = DuplicateScanOptions(
+            minFileSizeBytes: 1024,
+            skipCloudOffline: true,
+            skipHardlinks: true,
+            skipAPFSClones: true,
+            detectDuplicateFolders: true,
+            respectActiveFilter: false
+        )
+        let res = finder.scan(tree: tree, focusNodeId: DiskTree.rootId, options: opts)
+
+        // Should find 2 file groups: 64 KB movie.bin pair + 16 KB photo.jpg pair (and NOT different.bin or hardlink)
+        XCTAssertEqual(res.fileGroups.count, 2)
+        XCTAssertEqual(res.skippedHardlinkCount, 1)
+        XCTAssertEqual(res.fileGroups[0].fileSize, 65_536)
+        XCTAssertEqual(res.fileGroups[0].items.count, 2)
+        XCTAssertEqual(res.fileGroups[0].reclaimableBytes, 65_536)
+
+        // Should find top-level backup1/backup2 folder group, pruning nested sub/ child group
+        XCTAssertEqual(res.folderGroups.count, 1)
+        XCTAssertEqual(res.folderGroups[0].items.count, 2)
+        XCTAssertEqual(res.folderGroups[0].fileCount, 2)
+
+        // Verify :dup and |:dup filter integration
+        let dupFilter = try FilterParser.parse(":dup")
+        let evalDup = tree.withReadLock {
+            FilterEngine.evaluate(
+                filter: dupFilter,
+                tree: tree,
+                root: DiskTree.rootId,
+                useDiskSize: false,
+                duplicateNodeIds: res.duplicateNodeIds
+            )
+        }
+        XCTAssertEqual(evalDup.totalVisibleBytes, 65_536 * 2 + 16_384 * 2)
+
+        let notDupFilter = try FilterParser.parse("|:dup")
+        let evalNotDup = tree.withReadLock {
+            FilterEngine.evaluate(
+                filter: notDupFilter,
+                tree: tree,
+                root: DiskTree.rootId,
+                useDiskSize: false,
+                duplicateNodeIds: res.duplicateNodeIds
+            )
+        }
+        let diffId = tree.findNodeId(atPath: fileDiff.path)!
+        XCTAssertEqual(tree.withReadLock { evalNotDup.effectiveSize(for: diffId, in: tree) }, 65_536)
+    }
+
+    func testSmartSelectAndSafetyGuards() {
+        let g = DuplicateGroup(
+            sha256: "abc",
+            fileSize: 10_000,
+            items: [
+                DuplicateFileItem(nodeId: 1, path: "/Users/me/Downloads/file.zip", name: "file.zip", parentPath: "/Users/me/Downloads", logicalSize: 10_000, diskSize: 10_000, modifiedAt: 200, inode: 1, deviceId: 1),
+                DuplicateFileItem(nodeId: 2, path: "/Users/me/Archive/file.zip", name: "file.zip", parentPath: "/Users/me/Archive", logicalSize: 10_000, diskSize: 10_000, modifiedAt: 100, inode: 2, deviceId: 1)
+            ]
+        )
+
+        // Keep oldest -> selects Downloads (newer)
+        let selOldest = DuplicateSmartSelector.selectFiles(in: [g], rule: .keepOldest)
+        XCTAssertEqual(selOldest, ["/Users/me/Downloads/file.zip"])
+
+        // Keep newest -> selects Archive (older)
+        let selNewest = DuplicateSmartSelector.selectFiles(in: [g], rule: .keepNewest)
+        XCTAssertEqual(selNewest, ["/Users/me/Archive/file.zip"])
+
+        // Prefer outside Downloads -> selects Downloads
+        let selOutside = DuplicateSmartSelector.selectFiles(in: [g], rule: .preferOutsideDownloads)
+        XCTAssertEqual(selOutside, ["/Users/me/Downloads/file.zip"])
+
+        // Safety invariant: cannot select the last remaining unselected item in a group
+        XCTAssertFalse(DuplicateSmartSelector.canSelect(path: "/Users/me/Archive/file.zip", in: g, currentSelection: selOldest))
+
+        // Action safety guard: refuses to delete all copies of a group
+        let tree = DiskTree(rootPath: "/tmp", isVolumeRoot: false)
+        let refused = DuplicateActions.moveSelectedFilesToTrash(
+            groups: [g],
+            selectedPaths: ["/Users/me/Downloads/file.zip", "/Users/me/Archive/file.zip"],
+            tree: tree
+        )
+        XCTAssertTrue(refused.succeededPaths.isEmpty)
+        XCTAssertEqual(refused.failures.count, 2)
+    }
+
+    func testAPFSCloneDeduplicationAndDetection() throws {
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("bh_apfs_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        // Only run APFS clone test when temp dir resides on APFS
+        guard DuplicateActions.isAPFSVolume(atPath: tmpDir.path) else { return }
+
+        let payload = Data((0..<65_536).map { UInt8(($0 * 7) & 0xFF) })
+        let keepURL = tmpDir.appendingPathComponent("original.bin")
+        let dupURL = tmpDir.appendingPathComponent("redundant.bin")
+        try payload.write(to: keepURL)
+        try payload.write(to: dupURL)
+
+        let tree = DiskTree(rootPath: tmpDir.path, isVolumeRoot: false)
+        let exp = expectation(description: "scan apfs dir")
+        let scanner = FastScanner(tree: tree, onComplete: { _ in exp.fulfill() })
+        scanner.startMasterScan()
+        wait(for: [exp], timeout: 5.0)
+
+        let finder = DuplicateFinder()
+        let opts = DuplicateScanOptions(minFileSizeBytes: 1024, detectDuplicateFolders: false, respectActiveFilter: false)
+        let before = finder.scan(tree: tree, focusNodeId: DiskTree.rootId, options: opts)
+        XCTAssertEqual(before.fileGroups.count, 1)
+
+        // Deduplicate redundant.bin into an APFS CoW clone of original.bin
+        let actionRes = DuplicateActions.deduplicateWithAPFSClones(
+            groups: before.fileGroups,
+            selectedPaths: [dupURL.path],
+            tree: tree
+        )
+        XCTAssertEqual(actionRes.succeededPaths, [dupURL.path])
+        XCTAssertTrue(actionRes.failures.isEmpty)
+
+        // Both files must still exist with byte-for-byte identical contents!
+        XCTAssertEqual(try Data(contentsOf: keepURL), payload)
+        XCTAssertEqual(try Data(contentsOf: dupURL), payload)
+
+        // Re-scanning with skipAPFSClones=true should now detect the shared physical extent and report 0 reclaimable groups!
+        let after = finder.scan(tree: tree, focusNodeId: DiskTree.rootId, options: opts)
+        XCTAssertEqual(after.fileGroups.count, 0)
+        XCTAssertEqual(after.skippedAPFSCloneCount, 1)
+    }
+
+    func testStreamingDuplicatesAndStructuralFolderPreFilter() throws {
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("bh_stream_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        // Folder A and Folder B are genuine duplicates (identical structure + bytes)
+        let dirA = tmpDir.appendingPathComponent("dirA")
+        let dirB = tmpDir.appendingPathComponent("dirB")
+        // Folder C has the EXACT same (totalSize, fileCount, folderCount) as A/B,
+        // but a different filename inside -> should be rejected in RAM by structural pre-filter!
+        let dirC = tmpDir.appendingPathComponent("dirC")
+        try FileManager.default.createDirectory(at: dirA, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dirB, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dirC, withIntermediateDirectories: true)
+
+        let bigPayload = Data((0..<80_000).map { UInt8(($0 * 13) & 0xFF) })
+        let tinyPayload = Data("small-metadata-file".utf8)
+
+        try bigPayload.write(to: dirA.appendingPathComponent("big.bin"))
+        try tinyPayload.write(to: dirA.appendingPathComponent("meta.txt"))
+
+        try bigPayload.write(to: dirB.appendingPathComponent("big.bin"))
+        try tinyPayload.write(to: dirB.appendingPathComponent("meta.txt"))
+
+        try bigPayload.write(to: dirC.appendingPathComponent("big.bin"))
+        try tinyPayload.write(to: dirC.appendingPathComponent("different_name.txt"))
+
+        let tree = DiskTree(rootPath: tmpDir.path, isVolumeRoot: false)
+        let exp = expectation(description: "scan streaming dir")
+        let scanner = FastScanner(tree: tree, onComplete: { _ in exp.fulfill() })
+        scanner.startMasterScan()
+        wait(for: [exp], timeout: 5.0)
+
+        final class Collector: @unchecked Sendable {
+            let lock = NSLock()
+            var partialCount = 0
+            var sawFilesBeforeFolders = false
+        }
+        let collector = Collector()
+
+        let finder = DuplicateFinder()
+        let opts = DuplicateScanOptions(minFileSizeBytes: 1024, detectDuplicateFolders: true, respectActiveFilter: false)
+        let result = finder.scan(
+            tree: tree,
+            focusNodeId: DiskTree.rootId,
+            options: opts,
+            onPartialResult: { partial in
+                collector.lock.withLock {
+                    collector.partialCount += 1
+                    if !partial.fileGroups.isEmpty && partial.folderGroups.isEmpty {
+                        collector.sawFilesBeforeFolders = true
+                    }
+                }
+            }
+        )
+
+        XCTAssertGreaterThanOrEqual(collector.partialCount, 1)
+        XCTAssertTrue(collector.sawFilesBeforeFolders)
+        // big.bin is duplicated across all 3 folders
+        XCTAssertEqual(result.fileGroups.count, 1)
+        XCTAssertEqual(result.fileGroups.first?.items.count, 3)
+        // Only dirA and dirB match structurally + cryptographically; dirC is excluded
+        XCTAssertEqual(result.folderGroups.count, 1)
+        XCTAssertEqual(result.folderGroups.first?.items.count, 2)
+
+        // Calling skipFolders() when Phase 4 begins keeps all fileGroups and returns 0 folderGroups
+        let finder2 = DuplicateFinder()
+        let skippedResult = finder2.scan(
+            tree: tree,
+            focusNodeId: DiskTree.rootId,
+            options: opts,
+            onProgress: { prog in
+                if prog.phase == .folders {
+                    finder2.skipFolders()
+                }
+            }
+        )
+        XCTAssertEqual(skippedResult.fileGroups.count, 1)
+        XCTAssertEqual(skippedResult.folderGroups.count, 0)
+    }
 }

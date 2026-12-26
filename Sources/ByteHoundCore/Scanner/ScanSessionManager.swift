@@ -18,6 +18,7 @@ public final class ScanSession: @unchecked Sendable {
 
     public static let didUpdateNotification = Notification.Name("ByteHoundScanSessionDidUpdate")
     public static let didCompleteNotification = Notification.Name("ByteHoundScanSessionDidComplete")
+    public static let didUpdateDuplicatesNotification = Notification.Name("ByteHoundScanSessionDidUpdateDuplicates")
 
     private let stateLock = NSLock()
     private var viewerCount: Int = 0
@@ -25,6 +26,8 @@ public final class ScanSession: @unchecked Sendable {
     private var isSystemPaused: Bool = false
     private var baselineEventId: FSEventStreamEventId = FSEventStreamEventId(kFSEventStreamEventIdSinceNow)
     private var watcherStartedOnce: Bool = false
+    private var _duplicateResult: DuplicateScanResult?
+    private var _duplicateRevision: UInt64 = 0
     private let configProvider: @Sendable () -> AppConfig
 
     public init(tree: DiskTree, configProvider: @escaping @Sendable () -> AppConfig = { ConfigStore.shared.config }) {
@@ -144,6 +147,28 @@ public final class ScanSession: @unchecked Sendable {
         } else {
             scanner.startSubScan(on: nodeId)
         }
+    }
+
+    // MARK: - Shared Duplicate Results (powers `:dup` filter across views)
+
+    public var duplicateResult: DuplicateScanResult? {
+        stateLock.withLock { _duplicateResult }
+    }
+
+    public var duplicateNodeIds: Set<NodeID> {
+        stateLock.withLock { _duplicateResult?.duplicateNodeIds ?? [] }
+    }
+
+    public var duplicateRevision: UInt64 {
+        stateLock.withLock { _duplicateRevision }
+    }
+
+    public func setDuplicateResult(_ result: DuplicateScanResult?) {
+        stateLock.withLock {
+            _duplicateResult = result
+            _duplicateRevision &+= 1
+        }
+        NotificationCenter.default.post(name: Self.didUpdateDuplicatesNotification, object: id)
     }
 
     private func handleMasterScanCompleted() {

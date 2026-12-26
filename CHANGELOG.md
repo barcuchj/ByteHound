@@ -5,6 +5,27 @@ All notable changes to **ByteHound** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-26
+
+### Added
+
+- **Cloud-Safe, APFS-Aware Duplicate Finder (`⌘D`)**: Built-in 4-stage deduplication engine (`DuplicateFinder`, `DuplicateActions`) operating directly over the flat `DiskTree` arena:
+  - **Zero-Loss APFS Copy-on-Write Clone Deduplication**: Replace redundant copies with APFS CoW clones via `clonefile` + atomic `rename`—freeing real gigabytes while keeping every file at its original path. Also detects existing APFS clones (`F_LOG2PHYS_EXT`) and `(dev, inode)` hardlinks so 0-byte-savings copies are never misreported.
+  - **100% Cloud-Safe (`SF_DATALESS`)**: Never opens or hydrates iCloud Drive, OneDrive, Google Drive, or Dropbox placeholders.
+  - **Fast Parallel Duplicate Folder Detection**: Bottom-up Merkle SHA-256 verification accelerated by an in-memory recursive structural pre-filter (eliminating ~85–95% of non-matching folder candidates before disk I/O), bounded multi-threaded hashing with determinate progress, and a one-click **Skip Folders** button.
+  - **Progressive Non-Jumping Sidebar UI**: Streams largest-savings duplicate groups as soon as they verify, displays Files immediately before Folder detection completes, and automatically freezes list reordering on hover/selection (`+N new groups [Refresh]` floating pill) so items never jump under the cursor.
+  - **Resizable Split Sidebar + Auto-Stretch (`↔`) + Live Treemap Overlay (`:dup` / `|:dup`)**: Freely drag the sidebar divider or click Auto-Stretch to read full filenames, filter duplicates in the main treemap with `:dup` / `|:dup`, click any folder on the map to filter duplicates inside it, and highlight kept (emerald) vs. selected-for-action (crimson) copies live on the canvas.
+  - **Smart Select & Hard Safety Guards**: One-click Smart Select rules (*Keep Oldest*, *Keep Newest*, *Keep Shortest Path*, *Keep Outside Downloads/Desktop*) that strictly preserve ≥ 1 copy per group, never auto-select protected macOS paths, and verify live `(dev, inode, size)` via `lstat` before trashing or cloning.
+- **Expanded macOS, Developer & AI Coding Agent Cleanup Advisor + Official Terminal Launcher**:
+  - Added 30+ curated rules in `KnownPathAdvisor` covering macOS & Xcode (`CoreSimulator`, `DerivedData`, `mediaanalysisd`, `Messages`, `Podcasts`, Time Machine local snapshots in **Unknown Space**), **AI coding tools & local LLMs** (OpenAI **Codex** `~/.codex/tmp` / `worktrees` / `sessions`, **Antigravity**, **Claude Code**, **Cursor / Windsurf / VS Code**, **Ollama**, **Hugging Face**, **LM Studio**), developer toolchains (Docker, Homebrew, npm/pnpm/yarn/bun, pip/uv/poetry/conda, Go, Gradle, Playwright, CocoaPods, RubyGems), and everyday apps (Adobe, Telegram, Spotify, Steam).
+  - **Official Cleanup Commands (`TerminalLauncher`)**: Right-click any recognized folder (or **Unknown Space**) — or inspect it inside the Duplicates sidebar — to copy official vendor CLI commands (e.g. `xcrun simctl delete unavailable`, `tmutil listlocalsnapshots /`, `brew cleanup --prune=all`, `docker system prune`) or launch them in Terminal via an interactive self-deleting `.command` script that always asks `Enter` to confirm (zero macOS Automation permission prompts).
+  - **Inline Google Search & Readable Safety Pills**: One-click privacy-sanitized Google lookup (`🔍`) and clear `Safe to clean` / `Review first` / `System` badges right inside the Duplicates sidebar.
+
+### Changed & Fixed
+
+- **Default View Settings**: Enabled **Show Free Space** and **Show Unknown Space** by default on fresh installs so full APFS disk usage (including Time Machine snapshots) is visible immediately.
+- **Single-Window Launch Fix**: Fixed duplicate windows opening when launching ByteHound via `open -a ByteHound.app --args scan <path>`.
+
 ## [1.0.1] - 2026-12-25
 
 ### Performance & Reliability

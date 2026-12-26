@@ -197,6 +197,12 @@ public struct FileClassCondition: Equatable, Sendable {
     }
 }
 
+public enum DuplicateFilterMode: Equatable, Sendable {
+    case none
+    case includeOnly
+    case exclude
+}
+
 public struct CompiledFilter: Equatable, Sendable {
     public let rawQuery: String
     public let positiveFileMasks: [WildcardMask]
@@ -210,6 +216,37 @@ public struct CompiledFilter: Equatable, Sendable {
     public let sizeConditions: [SizeCondition]
     public let ageConditions: [AgeCondition]
     public let attributeConditions: [AttributeExpression]
+    public let duplicateMode: DuplicateFilterMode
+
+    public init(
+        rawQuery: String,
+        positiveFileMasks: [WildcardMask],
+        negativeFileMasks: [WildcardMask],
+        positiveFolderMasks: [WildcardMask],
+        negativeFolderMasks: [WildcardMask],
+        positiveTags: [TagExpression],
+        negativeTags: [TagExpression],
+        positiveClasses: [FileClassCondition],
+        negativeClasses: [FileClassCondition],
+        sizeConditions: [SizeCondition],
+        ageConditions: [AgeCondition],
+        attributeConditions: [AttributeExpression],
+        duplicateMode: DuplicateFilterMode = .none
+    ) {
+        self.rawQuery = rawQuery
+        self.positiveFileMasks = positiveFileMasks
+        self.negativeFileMasks = negativeFileMasks
+        self.positiveFolderMasks = positiveFolderMasks
+        self.negativeFolderMasks = negativeFolderMasks
+        self.positiveTags = positiveTags
+        self.negativeTags = negativeTags
+        self.positiveClasses = positiveClasses
+        self.negativeClasses = negativeClasses
+        self.sizeConditions = sizeConditions
+        self.ageConditions = ageConditions
+        self.attributeConditions = attributeConditions
+        self.duplicateMode = duplicateMode
+    }
 
     public var isEmpty: Bool {
         positiveFileMasks.isEmpty
@@ -223,6 +260,7 @@ public struct CompiledFilter: Equatable, Sendable {
             && sizeConditions.isEmpty
             && ageConditions.isEmpty
             && attributeConditions.isEmpty
+            && duplicateMode == .none
     }
 
     public static let empty = CompiledFilter(
@@ -237,7 +275,8 @@ public struct CompiledFilter: Equatable, Sendable {
         negativeClasses: [],
         sizeConditions: [],
         ageConditions: [],
-        attributeConditions: []
+        attributeConditions: [],
+        duplicateMode: .none
     )
 }
 

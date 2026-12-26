@@ -68,6 +68,7 @@ enum MainMenuBuilder {
         viewMenu.addItem(withTitle: L10n.tr("menu.view.free_space"), action: #selector(MainWindowController.actionToggleFreeSpace), keyEquivalent: "f")
         viewMenu.addItem(withTitle: L10n.tr("menu.view.unknown_space"), action: #selector(MainWindowController.actionToggleUnknownSpace), keyEquivalent: "u")
         viewMenu.addItem(withTitle: L10n.tr("menu.view.filter_grayout"), action: #selector(MainWindowController.actionToggleGrayOut), keyEquivalent: "g")
+        viewMenu.addItem(withTitle: L10n.tr("menu.view.duplicates"), action: #selector(MainWindowController.actionToggleDuplicates), keyEquivalent: "d")
         viewMenu.addItem(.separator())
         viewMenu.addItem(withTitle: L10n.tr("menu.view.master_scan"), action: #selector(MainWindowController.actionToggleMasterScan), keyEquivalent: "r")
         viewMenu.addItem(withTitle: L10n.tr("menu.view.sub_scan"), action: #selector(MainWindowController.actionToggleSubScan), keyEquivalent: "")

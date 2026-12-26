@@ -59,6 +59,7 @@ public enum FilterEngine {
         tree: DiskTree,
         root focusNodeId: NodeID,
         useDiskSize: Bool,
+        duplicateNodeIds: Set<NodeID> = [],
         now: TimeInterval = Date().timeIntervalSince1970
     ) -> FilterEvaluation {
         let unfilteredTotal = tree.sizeUnlocked(of: focusNodeId, useDiskSize: useDiskSize)
@@ -162,6 +163,7 @@ public enum FilterEngine {
                     hasPositiveGroup: hasPosGroup,
                     posClasses: resolvedPosClasses,
                     negClasses: resolvedNegClasses,
+                    duplicateNodeIds: duplicateNodeIds,
                     tree: tree,
                     now: now
                 ) {
@@ -228,9 +230,20 @@ public enum FilterEngine {
         hasPositiveGroup: Bool,
         posClasses: [ResolvedClassCondition],
         negClasses: [ResolvedClassCondition],
+        duplicateNodeIds: Set<NodeID>,
         tree: DiskTree,
         now: TimeInterval
     ) -> Bool {
+        // 0. Duplicate filter (:dup / |:dup)
+        switch filter.duplicateMode {
+        case .none:
+            break
+        case .includeOnly:
+            if !duplicateNodeIds.contains(nodeId) { return false }
+        case .exclude:
+            if duplicateNodeIds.contains(nodeId) { return false }
+        }
+
         // 1. Negative file masks, tags, classes are AND-ed (any hit rejects the file)
         if !filter.negativeFileMasks.isEmpty {
             let rejected = tree.withNameUTF8Unlocked(of: nodeId) { bytes -> Bool in

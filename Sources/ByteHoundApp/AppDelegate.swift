@@ -10,6 +10,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var logConsole: LogConsoleWindowController?
     private var pendingAutoCloseJobs = 0
     private var cliAutoCloseEnabled = false
+    private var didFinishLaunching = false
+    private var launchCLIPaths: Set<String> = []
+    private var launchTimestamp: CFAbsoluteTime = 0
 
     // System sleep / lock / fast-user-switch tracking
     private var isScreenLocked = false
@@ -40,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
 
         // Handle CLI arguments
+        didFinishLaunching = true
         let cliPlan = CLIParser.parse(arguments: CommandLine.arguments)
         if cliPlan.showHelp {
             print(L10n.tr("help.cli.body"))
@@ -48,6 +52,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if !cliPlan.jobs.isEmpty {
+            launchTimestamp = CFAbsoluteTimeGetCurrent()
+            for job in cliPlan.jobs {
+                switch job.source {
+                case .scan(let p), .loadSnapshot(let p):
+                    launchCLIPaths.insert(DiskTree.normalizePath(p))
+                }
+            }
             let hasExportJobs = cliPlan.jobs.contains { !$0.exports.isEmpty || !$0.saveSnapshotPaths.isEmpty }
             cliAutoCloseEnabled = cliPlan.autoClose && hasExportJobs
             for job in cliPlan.jobs {
@@ -56,6 +67,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 launchCLIJob(job)
             }
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+
+        // If Finder Open-With already opened a window before applicationDidFinishLaunching, skip Start Dialog
+        if !mainWindows.isEmpty {
             NSApp.activate(ignoringOtherApps: true)
             return
         }
@@ -142,9 +159,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Finder "Open With" / Dragging onto Dock icon
     func application(_ sender: NSApplication, openFiles filenames: [String]) {
+        // Avoid double-opening paths that macOS AppKit forwards from CLI `--args scan <path>`
+        if !didFinishLaunching && !CLIParser.parse(arguments: CommandLine.arguments).jobs.isEmpty {
+            sender.reply(toOpenOrPrint: .success)
+            return
+        }
         let cliKeywords: Set<String> = ["scan", "load", "filter", "export", "save", "autoclose", "help"]
+        let isInitialLaunchWindow = (CFAbsoluteTimeGetCurrent() - launchTimestamp) < 2.0
         let realPaths = filenames.filter { f in
-            !cliKeywords.contains(f.lowercased()) && FileManager.default.fileExists(atPath: f)
+            guard !cliKeywords.contains(f.lowercased()),
+                  FileManager.default.fileExists(atPath: f) else { return false }
+            if isInitialLaunchWindow && launchCLIPaths.contains(DiskTree.normalizePath(f)) {
+                return false
+            }
+            return true
         }
         if !realPaths.isEmpty {
             openPaths(realPaths)

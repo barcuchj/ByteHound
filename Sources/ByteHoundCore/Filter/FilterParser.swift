@@ -23,6 +23,7 @@ public enum FilterParser {
         var sizeConds: [SizeCondition] = []
         var ageConds: [AgeCondition] = []
         var attrConds: [AttributeExpression] = []
+        var dupMode: DuplicateFilterMode = .none
 
         for part in rawParts {
             var token = part
@@ -33,9 +34,13 @@ public enum FilterParser {
             }
             if token.isEmpty { continue }
 
-            // 1. Colon-prefixed filters (:class:, :attr:, :tag:, or legacy :red/:1/:all)
+            // 1. Colon-prefixed filters (:dup, :class:, :attr:, :tag:, or legacy :red/:1/:all)
             if token.hasPrefix(":") {
                 let lower = token.lowercased()
+                if lower == ":dup" || lower == ":dups" || lower == ":duplicate" || lower == ":duplicates" {
+                    dupMode = isNegated ? .exclude : .includeOnly
+                    continue
+                }
                 if lower.hasPrefix(":class:") {
                     let className = String(token.dropFirst(":class:".count)).trimmingCharacters(in: .whitespaces)
                     guard let fc = config.fileClass(named: className) else {
@@ -110,7 +115,8 @@ public enum FilterParser {
             negativeClasses: negClasses,
             sizeConditions: sizeConds,
             ageConditions: ageConds,
-            attributeConditions: attrConds
+            attributeConditions: attrConds,
+            duplicateMode: dupMode
         )
     }
 

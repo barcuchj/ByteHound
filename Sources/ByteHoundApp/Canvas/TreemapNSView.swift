@@ -91,6 +91,10 @@ final class TreemapNSView: NSView, @preconcurrency QLPreviewPanelDataSource, QLP
     // Mouse trail (nodeId -> intensity 0..1)
     private var trailAlpha: [NodeID: CGFloat] = [:]
 
+    // Highlighted duplicate group overlay (drawn cheaply on top of cachedStaticImage)
+    private var dupKeepNodeIds: Set<NodeID> = []
+    private var dupRemoveNodeIds: Set<NodeID> = []
+
     // DynaZoom animation
     private var zoomAnimStart: CFAbsoluteTime = 0
     private var zoomAnimDuration: TimeInterval = 0
@@ -200,6 +204,36 @@ final class TreemapNSView: NSView, @preconcurrency QLPreviewPanelDataSource, QLP
     func rectForNode(_ nodeId: NodeID) -> CGRect? {
         guard let idx = rectIndexByNodeId[nodeId], idx < rects.count else { return nil }
         return rects[idx].frame
+    }
+
+    /// Highlights a selected duplicate group directly on the treemap (emerald = kept, crimson = redundant).
+    /// Drawn as a lightweight overlay on top of the cached Retina bitmap with zero static re-render cost.
+    func setDuplicateHighlight(keepNodeIds: Set<NodeID>, removeNodeIds: Set<NodeID>) {
+        if dupKeepNodeIds == keepNodeIds && dupRemoveNodeIds == removeNodeIds { return }
+        dupKeepNodeIds = keepNodeIds
+        dupRemoveNodeIds = removeNodeIds
+        if !isPaused {
+            needsDisplay = true
+        }
+    }
+
+    /// Resolves the deepest visible `TreemapRect` index for `nodeId` (falling back to the closest visible ancestor).
+    private func visibleRectIndex(for nodeId: NodeID) -> Int? {
+        if let direct = rectIndexByNodeId[nodeId], direct < rects.count {
+            return direct
+        }
+        guard let tree else { return nil }
+        return tree.withReadLock {
+            guard tree.isValidUnlocked(nodeId) else { return nil }
+            var cur = tree.parentUnlocked(of: nodeId)
+            while cur != .invalid {
+                if let idx = rectIndexByNodeId[cur], idx < rects.count {
+                    return idx
+                }
+                cur = tree.parentUnlocked(of: cur)
+            }
+            return nil
+        }
     }
 
     // MARK: - Tracking Area & Animations
@@ -465,6 +499,11 @@ final class TreemapNSView: NSView, @preconcurrency QLPreviewPanelDataSource, QLP
             ctx.restoreGState()
         }
 
+        // 5b. Selected duplicate group overlay (emerald = kept original, crimson = selected to remove)
+        if !dupKeepNodeIds.isEmpty || !dupRemoveNodeIds.isEmpty {
+            drawDuplicateHighlightOverlay(ctx: ctx)
+        }
+
         // 6. Rich floating tooltip clamped inside view bounds
         if tooltipVisible && !tooltipText.isEmpty {
             drawTooltip(ctx: ctx)
@@ -477,6 +516,43 @@ final class TreemapNSView: NSView, @preconcurrency QLPreviewPanelDataSource, QLP
         ctx.translateBy(x: 0, y: rect.height)
         ctx.scaleBy(x: 1, y: -1)
         ctx.draw(img, in: CGRect(origin: .zero, size: rect.size))
+        ctx.restoreGState()
+    }
+
+    private func drawDuplicateHighlightOverlay(ctx: CGContext) {
+        var drawnKeep: Set<Int> = []
+        var drawnRemove: Set<Int> = []
+
+        for nid in dupKeepNodeIds {
+            if let idx = visibleRectIndex(for: nid) {
+                drawnKeep.insert(idx)
+            }
+        }
+        for nid in dupRemoveNodeIds {
+            if let idx = visibleRectIndex(for: nid) {
+                drawnRemove.insert(idx)
+            }
+        }
+
+        ctx.saveGState()
+        for idx in drawnKeep where idx < rects.count {
+            let frame = rects[idx].frame.insetBy(dx: 1.0, dy: 1.0)
+            guard frame.width > 1, frame.height > 1 else { continue }
+            ctx.setFillColor(CGColor(srgbRed: 0.18, green: 0.80, blue: 0.44, alpha: 0.22))
+            ctx.fill(frame)
+            ctx.setStrokeColor(CGColor(srgbRed: 0.24, green: 0.92, blue: 0.52, alpha: 0.98))
+            ctx.setLineWidth(2.2)
+            ctx.stroke(frame)
+        }
+        for idx in drawnRemove where idx < rects.count {
+            let frame = rects[idx].frame.insetBy(dx: 1.0, dy: 1.0)
+            guard frame.width > 1, frame.height > 1 else { continue }
+            ctx.setFillColor(CGColor(srgbRed: 0.92, green: 0.24, blue: 0.24, alpha: 0.24))
+            ctx.fill(frame)
+            ctx.setStrokeColor(CGColor(srgbRed: 1.0, green: 0.34, blue: 0.34, alpha: 0.98))
+            ctx.setLineWidth(2.2)
+            ctx.stroke(frame)
+        }
         ctx.restoreGState()
     }
 
@@ -741,7 +817,16 @@ final class TreemapNSView: NSView, @preconcurrency QLPreviewPanelDataSource, QLP
         tooltipVisible = false
         tooltipDelayTimer?.invalidate()
 
-        guard let hit = hitTestRect(at: pt), let nodeId = hit.nodeId else { return }
+        guard let hit = hitTestRect(at: pt) else { return }
+
+        // Special context menu for synthetic Unknown Space tile (local Time Machine APFS snapshots)
+        if hit.kind == .unknownSpace {
+            let menu = buildCleanupOnlyMenu(for: KnownPathAdvisor.adviceForUnknownSpace())
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+            return
+        }
+
+        guard let nodeId = hit.nodeId else { return }
         selectedNodeId = nodeId
         delegate?.treemapView(self, didSelectNode: nodeId)
         needsDisplay = true
@@ -826,6 +911,10 @@ final class TreemapNSView: NSView, @preconcurrency QLPreviewPanelDataSource, QLP
 
     private func buildTooltipText(for rect: TreemapRect) -> String {
         guard let tree, let nodeId = rect.nodeId else {
+            if rect.kind == .unknownSpace {
+                let advice = KnownPathAdvisor.adviceForUnknownSpace()
+                return "\(rect.name)\n\(L10n.formatBytes(rect.sizeBytes))\n🟡 \(advice.summary)"
+            }
             return "\(rect.name)\n\(L10n.formatBytes(rect.sizeBytes))"
         }
 
@@ -938,6 +1027,14 @@ final class TreemapNSView: NSView, @preconcurrency QLPreviewPanelDataSource, QLP
         googleItem.target = self
         menu.addItem(googleItem)
 
+        // Curated official Terminal cleanup commands / System Settings shortcuts when path is recognized
+        if !isSnapshot, let info = nodePath(for: nodeId), let advice = KnownPathAdvisor.advice(forPath: info.path),
+           (!advice.cleanupCommands.isEmpty || advice.systemSettingsURL != nil) {
+            let cleanupRoot = NSMenuItem(title: L10n.tr("ctx.cleanup_menu"), action: nil, keyEquivalent: "")
+            cleanupRoot.submenu = buildCleanupOnlyMenu(for: advice)
+            menu.addItem(cleanupRoot)
+        }
+
         menu.addItem(.separator())
 
         let tagRoot = NSMenuItem(title: L10n.tr("ctx.tag"), action: nil, keyEquivalent: "")
@@ -1021,6 +1118,61 @@ final class TreemapNSView: NSView, @preconcurrency QLPreviewPanelDataSource, QLP
         NSPasteboard.general.setString(info.path, forType: .string)
     }
 
+    private func buildCleanupOnlyMenu(for advice: PathAdvice) -> NSMenu {
+        let sub = NSMenu()
+        for (idx, cmd) in advice.cleanupCommands.enumerated() {
+            if idx > 0 { sub.addItem(.separator()) }
+            let runItem = NSMenuItem(
+                title: L10n.tr("ctx.cleanup.run_terminal", cmd.title),
+                action: #selector(ctxRunCleanupCommand(_:)),
+                keyEquivalent: ""
+            )
+            runItem.image = NSImage(systemSymbolName: "terminal", accessibilityDescription: nil)
+            runItem.representedObject = cmd
+            runItem.target = self
+            sub.addItem(runItem)
+
+            let copyCmdItem = NSMenuItem(
+                title: L10n.tr("ctx.cleanup.copy_command", cmd.command),
+                action: #selector(ctxCopyCleanupCommand(_:)),
+                keyEquivalent: ""
+            )
+            copyCmdItem.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
+            copyCmdItem.representedObject = cmd.command
+            copyCmdItem.target = self
+            sub.addItem(copyCmdItem)
+        }
+
+        if let settingsURL = advice.systemSettingsURL {
+            if !advice.cleanupCommands.isEmpty { sub.addItem(.separator()) }
+            let settingsItem = NSMenuItem(
+                title: L10n.tr("ctx.cleanup.open_storage_settings"),
+                action: #selector(ctxOpenSystemSettings(_:)),
+                keyEquivalent: ""
+            )
+            settingsItem.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
+            settingsItem.representedObject = settingsURL
+            settingsItem.target = self
+            sub.addItem(settingsItem)
+        }
+        return sub
+    }
+
+    @objc private func ctxRunCleanupCommand(_ sender: NSMenuItem) {
+        guard let cmd = sender.representedObject as? PathCleanupCommand else { return }
+        TerminalLauncher.openInTerminal(cmd)
+    }
+
+    @objc private func ctxCopyCleanupCommand(_ sender: NSMenuItem) {
+        guard let command = sender.representedObject as? String else { return }
+        TerminalLauncher.copyCommand(command)
+    }
+
+    @objc private func ctxOpenSystemSettings(_ sender: NSMenuItem) {
+        guard let urlStr = sender.representedObject as? String else { return }
+        TerminalLauncher.openSystemSettings(urlStr)
+    }
+
     @objc private func ctxSearchGoogle(_ sender: NSMenuItem) {
         guard let nodeId = sender.representedObject as? NodeID, let info = nodePath(for: nodeId) else { return }
         if let url = KnownPathAdvisor.googleSearchURL(forPath: info.path, name: info.name) {
@@ -1101,7 +1253,11 @@ final class TreemapNSView: NSView, @preconcurrency QLPreviewPanelDataSource, QLP
 
     private func openQuickLook(for nodeId: NodeID) {
         guard let tree, !tree.isSnapshot, let info = nodePath(for: nodeId) else { return }
-        quickLookURL = URL(fileURLWithPath: info.path)
+        openQuickLook(atPath: info.path)
+    }
+
+    func openQuickLook(atPath path: String) {
+        quickLookURL = URL(fileURLWithPath: path)
         if let panel = QLPreviewPanel.shared() {
             if panel.isVisible {
                 panel.orderOut(nil)
