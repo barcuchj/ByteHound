@@ -74,7 +74,10 @@ final class CleanupViewModel: ObservableObject {
     }
 
     func refresh(autoExpandTop: Bool = false, reconcileDisk: Bool = false) {
+        guard !isAnalyzing else { return }
         isAnalyzing = true
+        let previousSafe = result?.safeReclaimableBytes
+        let previousTotal = result?.totalReclaimableBytes
         let focusId = currentFocusNodeId?() ?? DiskTree.rootId
         let useDisk = ConfigStore.shared.config.useDiskSize
         let tree = session.tree
@@ -82,6 +85,10 @@ final class CleanupViewModel: ObservableObject {
         let matchedNodeIds: [NodeID] = reconcileDisk
             ? (result?.actionableItems.flatMap { $0.matchedPaths.map(\.nodeId) } ?? [])
             : []
+
+        if reconcileDisk {
+            statusMessage = L10n.tr("cleanup.refreshing")
+        }
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var changed = false
@@ -103,7 +110,21 @@ final class CleanupViewModel: ObservableObject {
                     self.didInitialAutoStretch = true
                     self.requestAutoStretch(allowToggleBack: false)
                 }
-                if changed || reconcileDisk {
+                if reconcileDisk {
+                    let df = DateFormatter()
+                    df.dateFormat = "HH:mm:ss"
+                    let nowStr = df.string(from: Date())
+                    if let prevSafe = previousSafe, prevSafe > analysis.safeReclaimableBytes {
+                        let freed = prevSafe - analysis.safeReclaimableBytes
+                        self.statusMessage = L10n.tr("cleanup.refreshed.freed", nowStr, L10n.formatBytes(freed))
+                    } else if let prevTot = previousTotal, prevTot > analysis.totalReclaimableBytes {
+                        let freed = prevTot - analysis.totalReclaimableBytes
+                        self.statusMessage = L10n.tr("cleanup.refreshed.freed", nowStr, L10n.formatBytes(freed))
+                    } else if changed {
+                        self.statusMessage = L10n.tr("cleanup.refreshed.updated", nowStr, analysis.actionableItems.count)
+                    } else {
+                        self.statusMessage = L10n.tr("cleanup.refreshed.unchanged", nowStr, analysis.actionableItems.count)
+                    }
                     self.onFilesystemModified?()
                 }
                 self.syncMapHighlight()
@@ -238,13 +259,20 @@ struct CleanupSidebarView: View {
             .buttonStyle(.borderless)
             .help(L10n.tr("dup.tooltip.autostretch"))
 
-            Button {
-                vm.refresh(autoExpandTop: false, reconcileDisk: true)
-            } label: {
-                Image(systemName: "arrow.clockwise")
+            if vm.isAnalyzing {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(width: 16, height: 16)
+                    .help(L10n.tr("cleanup.refreshing"))
+            } else {
+                Button {
+                    vm.refresh(autoExpandTop: false, reconcileDisk: true)
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(.borderless)
+                .help(L10n.tr("cleanup.refresh"))
             }
-            .buttonStyle(.borderless)
-            .help(L10n.tr("cleanup.refresh"))
 
             Button {
                 vm.onClose?()
@@ -335,24 +363,32 @@ struct CleanupSidebarView: View {
 
     private func statusBanner(_ message: String) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundColor(.green)
-                .font(.caption)
+            if vm.isAnalyzing {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(width: 12, height: 12)
+            } else {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundColor(.green)
+                    .font(.caption)
+            }
             Text(message)
                 .font(.caption)
                 .lineLimit(2)
             Spacer()
-            Button {
-                vm.statusMessage = nil
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.caption2)
+            if !vm.isAnalyzing {
+                Button {
+                    vm.statusMessage = nil
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption2)
+                }
+                .buttonStyle(.borderless)
             }
-            .buttonStyle(.borderless)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(Color.green.opacity(0.12))
+        .background((vm.isAnalyzing ? Color.accentColor : Color.green).opacity(0.12))
     }
 
     // MARK: - Results List (Active First, Grayed-Out 0 B Below)

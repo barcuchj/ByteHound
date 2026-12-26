@@ -405,6 +405,10 @@
 "cmd.chrome_codesign" = "Clear Chrome code-sign clones";
 "cleanup.title" = "Smart Cleanup";
 "cleanup.refresh" = "Refresh estimates";
+"cleanup.refreshing" = "Checking folders on disk & updating estimates…";
+"cleanup.refreshed.freed" = "Updated (%@) — %@ cleaned!";
+"cleanup.refreshed.updated" = "Updated (%@) — %d active rules refreshed.";
+"cleanup.refreshed.unchanged" = "Checked at %@ — up to date (%d active rules).";
 "cleanup.close" = "Close Smart Cleanup sidebar";
 "cleanup.analyzing" = "Analyzing scanned folders…";
 "cleanup.empty" = "No cleanup rules match the current filter.";

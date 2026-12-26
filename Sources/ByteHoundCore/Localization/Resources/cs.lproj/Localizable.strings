@@ -405,6 +405,10 @@
 "cmd.chrome_codesign" = "Vyčistit dočasné Chrome code-sign klony";
 "cleanup.title" = "Chytré čištění";
 "cleanup.refresh" = "Přepočítat odhady";
+"cleanup.refreshing" = "Ověřuji složky na disku a přepočítávám odhady…";
+"cleanup.refreshed.freed" = "Aktualizováno (%@) — uvolněno %@!";
+"cleanup.refreshed.updated" = "Aktualizováno (%@) — přepočítáno %d aktivních pravidel.";
+"cleanup.refreshed.unchanged" = "Zkontrolováno v %@ — vše aktuální (%d aktivních pravidel).";
 "cleanup.close" = "Zavřít panel čištění";
 "cleanup.analyzing" = "Analyzuji naskenované složky…";
 "cleanup.empty" = "Aktuálnímu filtru neodpovídá žádné pravidlo čištění.";
